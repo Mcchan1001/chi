@@ -1416,6 +1416,24 @@ body[data-scr="video"] #tPick,body[data-scr="video"] #tTop .meta{display:none}
 .lisok{text-align:center;font-size:1.5rem;font-weight:800;margin-top:12px}
 .lisok span{font-size:1.8rem}
 .wslbig{text-align:center;font-size:1.5rem;font-weight:900;margin:8px 0}
+
+/* ==================================================================
+   ⭐ v40：觀課二修訂
+   ================================================================== */
+.rdot.go{cursor:pointer;transition:transform .12s}
+.rdot.go:hover{transform:scale(1.12)}
+.askfold{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 16px;padding:10px 16px;border-radius:18px;
+  border:2px dashed #F1DFA6;background:#FFFDF6;font-weight:900;font-size:1.02rem;color:#7A5A12;cursor:pointer;text-align:left}
+.askfold span{font-weight:700;font-size:.9rem;color:var(--mute)}
+.fbox{position:relative}
+.fbox.focus{opacity:1;border-color:#FFB85C;box-shadow:0 0 0 5px rgba(255,184,92,.45);transform:translateY(-3px)}
+.fnow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:#FFB85C;color:#fff;font-weight:900;font-size:.9rem;
+  padding:2px 12px;border-radius:12px;white-space:nowrap}
+.wslsteps{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.wstep{font-weight:900;font-size:1rem;padding:4px 12px;border-radius:12px;background:#EEF2F8;color:var(--mute)}
+.wstep.cur{background:#FFB85C;color:#fff}
+.wstep.done{background:#D4F1E3;color:#17785A}
+.wsarr{color:var(--mute);font-weight:900}
 </style>
 </head>
 <body>
@@ -1966,7 +1984,7 @@ document.body.classList.toggle('nojy', !JYON);
 /* ==================================================================
    狀態 + 同步（分權儲存）
    ================================================================== */
-const APPVER = 'v39';
+const APPVER = 'v40';
 const K = 'zw26';
 const KC = K+'.ctrl', KB = K+'.bank', KP = K+'.pulse', KS = K+'.stu';
 const KA = sid => K+'.ans.'+sid;
@@ -9707,6 +9725,157 @@ LESSONS2.push({no:LESSONS2.length+1, sp:true, spKind:'lis', mode:'sp', title:'�
     /* ⑤ 後備：傳話遊戲 */
     {k:'relay', sec:'後備：傳話', tag:'傳話', q:'傳話遊戲：時地人事拼句隊', list:D.relay}
   ];
+})();
+
+
+/* ================================================================
+   ⭐ v40：觀課二修訂
+   · 觀課二（原版）：引入四色格順句子次序；舉牌熱身可按題號跳題、加「上一題」；
+     分層提問卡預設收起；工作紙逐項引導（人物 → 時間 → 地點 → 事情）
+   · 新增「觀課二（改）」：以上全部，另舉牌熱身減至 5 題（4 題看＋聽、1 題只聽），
+     探索一減至 8 題（時地人事各 2 題）
+   ================================================================ */
+const WS_ORD = ['人','時','地','事'];          /* 工作紙句子次序：陳亮宇／Paul → 時間 → 地點 → 事情 */
+
+/* ---------- 四色格：可以按句子的次序排 ---------- */
+function fourOrder(it){
+  return it.sentOrd ? it.segs.filter(s=>s[1]).map(s=>s[1]) : CATS.filter(c=>it.segs.some(s=>s[1]===c));
+}
+vFour = function(it){
+  const sp = spS(), stg = sp.stage||0, order = fourOrder(it);
+  const shown = order.slice(0, stg);
+  const sent = it.segs.map(([t,c])=> (c && shown.includes(c)) ? `<b class="kwh tg-${CAT[c].tg}">${ruby(t)}</b>` : ruby(t)).join('');
+  const boxOrd = it.sentOrd ? order : CATS;
+  const boxes = boxOrd.map(c=>{
+    const seg = it.segs.find(s=>s[1]===c), on = shown.includes(c);
+    return `<div class="fbox tg-${CAT[c].tg} ${on?'on':''}"><div class="fhd">${CAT[c].ico} ${CAT[c].n}</div>
+      <div class="fqw">${CAT[c].qw}</div><div class="fans">${on && seg ? `${lvis(seg[0])}<span>${esc(seg[0])}</span>` : '？'}</div></div>`;
+  }).join('');
+  const btns = ROLE==='t' ? `<div class="row" style="justify-content:center;margin-top:12px">
+      <button class="btn lemon" onclick="fourNext()">${stg<order.length ? '▶ 下一項' : '↺ 由頭再來'}</button>
+      <button class="btn mint sm" onclick="spSay('${it.say}')">🔊 讀句子</button></div>` : '';
+  return `<div class="it-q">${ruby(it.q||'')}</div>${it.lead?`<div class="fourlead">${esc(it.lead)}</div>`:''}
+    <div class="foursent">${sent}</div><div class="fourgrid">${boxes}</div>${btns}`;
+};
+fourNext = function(){
+  const it = curItem(), sp = spSt(), order = fourOrder(it);
+  const stg = (sp.stage||0) >= order.length ? 0 : (sp.stage||0) + 1;
+  spSet({stage:stg});
+  if(stg>0){ const c = order[stg-1], seg = it.segs.find(s=>s[1]===c); spSay(`${CAT[c].n}，${seg[0]}`); }
+};
+
+/* ---------- 舉牌熱身：題號可按、加「上一題」 ---------- */
+vRaise = function(it){
+  const sp = spS(), i = sp.bag==null ? -1 : sp.bag, el = it.els[i], rev = !!sp.stage;
+  const n = it.els.length, af = Math.min(it.audioFrom==null ? 5 : it.audioFrom, n);
+  const audioOnly = i >= af;
+  const T = ROLE==='t';
+  const dots = it.els.map((e,j)=>`<span class="rdot ${j<i?'done':''} ${j===i?'cur':''} ${j>=af?'aud':''} ${T?'go':''}"
+      ${T?`onclick="raiseGo(${j})" title="跳到第 ${j+1} 題"`:''}>${j+1}</span>`).join('');
+  const plan = af>=n ? `全部 ${n} 題：看＋聽`
+    : `第 1${af>1?'–'+af:''} 題：看＋聽　第 ${af+1}${n>af+1?'–'+n:''} 題：只聽`;
+  let card;
+  if(!el) card = `<div class="raisebig"><div class="rbe">🃏</div><div class="rbt">${ruby('準備好你的卡牌！')}</div>
+      <div class="rbs">${ruby(plan)}</div></div>`;
+  else if(!rev) card = `<div class="raisebig">${audioOnly ? `<div class="rbe">🎧</div><div class="rbt">${ruby('只聽不看')}</div>`
+      : `<div class="rbe">${lvis(el.t, true)}</div><div class="rbt">${esc(el.t)}</div>`}
+      <div class="rbs go">${ruby('舉起你的卡牌！')}</div></div>`;
+  else card = `<div class="raisebig rev tg-${CAT[el.c].tg}"><div class="rbe">${lvis(el.t, true)}</div><div class="rbt">${esc(el.t)}</div>
+      <div class="rbc">${catChip(el.c, true)}</div></div>`;
+  const btns = T ? `<div class="row" style="justify-content:center;margin-top:12px">
+      ${i>=0?`<button class="btn" onclick="raisePrev()" ${i>0?'':'disabled'}>◀ 上一題</button>`:''}
+      <button class="btn lemon" onclick="raiseNext()">${i<0?'▶ 開始（第 1 題）':i>=n-1?'↺ 由頭再來':'▶ 下一題'}</button>
+      ${el?`<button class="btn" onclick="spSay('${el.t}')">🔁 再聽</button>
+      <button class="btn mint" onclick="spSet({stage:${rev?0:1}})">${rev?'🙈 收起':'👀 揭曉'}</button>`:''}</div>` : '';
+  return `<div class="it-q">${ruby(it.q||'')}</div><div class="rdots">${dots}</div>${card}${btns}`;
+};
+function raiseGo(j){
+  const it = curItem(); if(!it || !it.els[j]) return;
+  spSet({bag:j, stage:0});
+  setTimeout(()=>spSay(it.els[j].t), 250);
+}
+function raisePrev(){ const sp = spSt(); if(sp.bag!=null && sp.bag>0) raiseGo(sp.bag-1); }
+
+/* ---------- 分層提問卡：預設收起，按一下才打開（只在觀課二） ---------- */
+let ASKF = {k:'', open:false};
+const _askCard40 = askCard;
+askCard = function(it){
+  const html = _askCard40(it);
+  if(!html || !isLis()) return html;
+  const k = L().no + ':' + (CTRL.xIdx||0);
+  if(ASKF.k !== k) ASKF = {k, open:false};
+  if(!ASKF.open) return `<button class="askfold" onclick="askToggle()">💬 分層提問卡 <span>▸ 按此打開</span></button>`;
+  return html.replace('<span class="askt">💬 分層提問卡</span>',
+    '<span class="askt">💬 分層提問卡</span><button class="btn sm" onclick="askToggle()">▾ 收起</button>');
+};
+function askToggle(){ ASKF.open = !ASKF.open; render(); }
+
+/* ---------- 工作紙：按句子次序逐項聽、逐項對答案 ---------- */
+fourBoxes = function(parts, stage, cls, ord, focus){
+  ord = ord || CATS;
+  return `<div class="fourgrid ${cls||''}">${ord.map((c,k)=>{
+    const on = k < stage, w = parts[c], f = k===focus;
+    return `<div class="fbox tg-${CAT[c].tg} ${on?'on':''} ${f?'focus':''}">${f?`<div class="fnow">👂 ${ruby('現在聽')}</div>`:''}
+      <div class="fhd">${CAT[c].ico} ${CAT[c].n}</div>
+      <div class="fqw">${CAT[c].qw}</div><div class="fans">${on ? `${lvis(w)}<span>${esc(w)}</span>` : '？'}</div></div>`;
+  }).join('')}</div>`;
+};
+vWsl = function(it){
+  const sp = spS(), stg = sp.stage||0, ord = it.ord || CATS, guided = !!it.ord, cur = ord[Math.min(stg, 3)];
+  const hint = sp.hint ? `<div class="lishint"><div class="lhe">${it.hpic||'💡'}</div><div class="lht">${kwHL(it.say, it.parts)}</div></div>` : '';
+  const okLb = guided ? `✅ 對答案：${CAT[cur].n}` : '✅ 對答案（第 '+(stg+1)+' 格）';
+  const btns = ROLE==='t' ? playBtns('wslPlay', `<button class="btn ${sp.hint?'peach':''}" onclick="spSet({hint:${sp.hint?0:1}})">💡 ${sp.hint?'收起提示':'提示'}</button>
+      <button class="btn mint" onclick="spSet({stage:${stg>=4?0:stg+1}})">${stg>=4?'↺ 收起答案':okLb}</button>
+      ${stg<4?`<button class="btn sm" onclick="spSet({stage:4})">全部顯示</button>`:''}`) : playBtns('wslPlay');
+  let lead;
+  if(!guided) lead = ROLE==='t' ? '請同學拿出工作紙，聽句子，圈出答案。' : '聽句子，在工作紙圈出答案。';
+  else if(stg>=4) lead = '四項都對完答案了！';
+  else lead = ROLE==='t' ? `第 ${stg+1} 步：播放句子，請同學圈出「${CAT[cur].n}」。`
+                         : `第 ${stg+1} 步：聽句子，圈出「${CAT[cur].n}」。`;
+  const steps = guided ? `<div class="wslsteps">${ord.map((c,k)=>
+      `<span class="wstep ${k<stg?'done':''} ${k===stg?'cur':''}">${k+1}. ${CAT[c].n}</span>`).join('<span class="wsarr">→</span>')}</div>` : '';
+  return `<div class="it-q">${ruby(it.q||'')}</div>${steps}
+    <div class="wslbig">🎧 ${ruby(lead)}</div>
+    ${btns}${hint}${fourBoxes(it.parts, stg, '', ord, (guided && stg<4) ? stg : -1)}
+    ${stg>=4 ? `<div class="lisok">👂 ${ruby('句子：')}<span>${kwHL(it.say, it.parts)}</span></div>` : ''}`;
+};
+
+/* ---------- 探索一隨機次序：題目數量不同的課也適用 ---------- */
+itemsOf = function(set){
+  const base = _itemsOfLis(set);
+  if(set!=='x' || !isLis()) return base;
+  const st = lisSet();
+  if(st.ord!=='rand' || !st.perm) return base;
+  const pos = base.map((it,i)=>it.k==='lis'?i:-1).filter(i=>i>=0);
+  const li = pos.map(i=>base[i]), perm = st.perm.filter(v=>v < li.length);
+  if(perm.length !== li.length) return base;
+  const out = base.slice();
+  pos.forEach((p,k)=>{ out[p] = li[perm[k]]; });
+  return out;
+};
+
+/* ---------- 課堂資料 ---------- */
+(function(){
+  const base = LESSONS2.find(l=>l.sp && l.spKind==='lis');
+  const A = SENT2[base.no];
+  /* 原版：只改引入次序、工作紙次序（舉牌、提問卡的改動是共用的） */
+  A.forEach((it,i)=>{ if(i===0 && it.k==='four') it.sentOrd = 1; if(it.k==='wsl') it.ord = WS_ORD; });
+
+  /* 觀課二（改） */
+  const l = {...base, no:LESSONS2.length+1, title:'觀課二（改）：聽一聽，找出時地人事',
+             spInfo:'精簡版：舉牌 5 題、探索一 8 題・各 30 分鐘'};
+  LESSONS2.push(l);
+  const RAISE5 = ['星期三','操場','范sir','吃午飯','陳亮宇'];          /* 第 1–4 題看＋聽；第 5 題只聽 */
+  const KEEP = ['昆城星期三去實習。','何樂天放學後打籃球。',
+                '陳亮宇到音樂室上課後活動。','何泓霖在操場遺失了手套。',
+                '陳sir遲到了。','蕭子信幫老師派工作紙。',
+                '鄧sir在操場教我們跑步。','梁老師在圖書館看書。'];
+  const cnt = {};
+  SENT2[l.no] = A.filter(it=> it.k!=='lis' || KEEP.includes(it.say)).map(it=>{
+    if(it.k==='raise') return {...it, els:RAISE5.map(t=>LISDATA.raise.find(r=>r.t===t)), audioFrom:4};
+    if(it.k==='lis'){ cnt[it.c] = (cnt[it.c]||0) + 1; return {...it, tag:CAT[it.c].n+' '+cnt[it.c]}; }
+    return {...it};
+  });
 })();
 
 render();
