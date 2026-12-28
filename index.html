@@ -1984,7 +1984,7 @@ document.body.classList.toggle('nojy', !JYON);
 /* ==================================================================
    狀態 + 同步（分權儲存）
    ================================================================== */
-const APPVER = 'v40';
+const APPVER = 'v42';
 const K = 'zw26';
 const KC = K+'.ctrl', KB = K+'.bank', KP = K+'.pulse', KS = K+'.stu';
 const KA = sid => K+'.ans.'+sid;
@@ -3147,6 +3147,8 @@ function renderLesson(){
       l.sentence.slice(0,15)}${l.sentence.length>15?'…':''}${hasQA(l.no,1)?'':'（問答未編）'}</option>`).join('')
     + `</optgroup><optgroup label="🔬 單元二 · 生活科技面面觀">` + LESSONS2.filter(l=>!l.sp).map(l=>
     `<option value="U2:${l.no}" ${(!lisOn() && curUnit()===2 && l.no===CTRL.lessonNo)?'selected':''}>第 ${l.no} 連堂 — ${l.title}</option>`).join('')
+    + `</optgroup><optgroup label="🏮 單元三 · 認識中國">` + LESSONS3.map(l=>
+    `<option value="U3:${l.no}" ${(!lisOn() && curUnit()===3 && l.no===CTRL.lessonNo)?'selected':''}>第 ${l.no} 連堂 — ${l.title}</option>`).join('')
     + `</optgroup><optgroup label="⭐ 特別課節">` + LESSONS2.filter(l=>l.sp).map(l=>
     `<option value="U2:${l.no}" ${(!lisOn() && curUnit()===2 && l.no===CTRL.lessonNo)?'selected':''}>${l.title}</option>`).join('')
     + `</optgroup><optgroup label="🎧 聆聽專題 · 聽指示做得到">` + LIS.map(x=>
@@ -6574,7 +6576,7 @@ function tHome(){
   const qaN = LESSONS.filter(l=>hasQA(l.no,1)).length;
   const stat = {
     1:`${LESSONS.length} 連堂 · ${qaN} 課有問答`,
-    2:`${LESSONS2.filter(l=>!l.sp).length} 連堂 · 含課文影片`, 3:'準備中', 4:'準備中'
+    2:`${LESSONS2.filter(l=>!l.sp).length} 連堂 · 含課文影片`, 3:`${LESSONS3.length} 連堂 · 含課文影片及工作紙`, 4:'準備中'
   };
   let k = 0;
   const tiles = [1,2,3,4].map(u=>{
@@ -8342,7 +8344,7 @@ const VP = {on:false, i:0, tok:0, rate:.8, jp:true, sub:true, echo:false, fb:nul
             k:1, ct0:0, off:0, pt:null, spk:false};   /* k：語速校正（按實際讀完的時間自動調整） */
 const VID_MIN = {k:.55};                /* 語音太快結束時，每句字幕至少停留估計時間的幾成 */
 function cueMs(t, rate){ return Math.max(1800, String(t).length * 330 / (rate||.8)); }
-function vidKeys(){ return [...new Set(LESSONS2.flatMap(l=>l.keys))]; }
+function vidKeys(){ return [...new Set(lessons().filter(l=>l.keys).flatMap(l=>l.keys))]; }
 /* 字幕逐字跟讀著色：每個字一格，按朗讀時間線逐個變色（和課文頁「朗讀全句」一樣） */
 const VPUNCT = /[，。、：；！？「」（）,.!?\s]/;
 function vChars(t){
@@ -8353,15 +8355,15 @@ function vChars(t){
   return out;
 }
 function vCharMs(c, rate, k){ return (/[《》]/.test(c) ? 0 : VPUNCT.test(c) ? 140 : 300) / (rate||.8) * (k||1); }
-function vTimes(i, rate, k){ let acc = 0; return [...VID2[i].t].map(c=> acc += vCharMs(c, rate, k)); }
+function vTimes(i, rate, k){ let acc = 0; return [...VIDN()[i].t].map(c=> acc += vCharMs(c, rate, k)); }
 function vidSubHTML(i, jp){
-  const c = VID2[i]; if(!c) return '';
+  const c = VIDN()[i]; if(!c) return '';
   if(jp===undefined) jp = VP.jp;
   return vChars(c.t).map((x,n)=>`<span class="vc${x.key?' vk':''}" data-n="${n}">${(jp&&x.r)?`<ruby>${esc(x.c)}<rt>${x.r}</rt></ruby>`:esc(x.c)}</span>`).join('');
 }
 /* 按已讀的時間著色：讀過的字變紅，正在讀的字加底色 */
 function vPaint(box, i, el, rate, k, all){
-  if(!box || !VID2[i]) return;
+  if(!box || !VIDN()[i]) return;
   const cs = box.querySelectorAll('.vc'); if(!cs.length) return;
   const ts = vTimes(i, rate, k);
   let cur = all ? cs.length : ts.findIndex(t=> el < t);
@@ -8369,7 +8371,7 @@ function vPaint(box, i, el, rate, k, all){
   cs.forEach((x,n)=>{ x.classList.toggle('done', n < cur); x.classList.toggle('now', n === cur); });
 }
 function vPaintT(all){ vPaint(document.getElementById('vSub'), VP.i, Date.now() - VP.ct0 + VP.off, VP.rate, VP.k, all); }
-function vidTitleOf(v){ return (v.from===0 && v.to===VID2.length-1) ? '《科技產品》整篇課文' : '《科技產品》片段'; }
+function vidTitleOf(v){ return (v.from===0 && v.to===VIDN().length-1) ? `《${isU3()?'認識中國':'科技產品'}》整篇課文` : `《${isU3()?'認識中國':'科技產品'}》片段`; }
 function openVideo(from, to, back){
   stopMedia();
   VP.i = from; VP.on = false; VP.id = Date.now().toString(36);
@@ -8398,7 +8400,7 @@ function vidPlayFrom(i){
   vidSayCue(VP.tok);
 }
 function vidSayCue(tok){
-  const c = VID2[VP.i]; if(!c) return;
+  const c = VIDN()[VP.i]; if(!c) return;
   const est = cueMs(c.t, VP.rate), t0 = Date.now();
   let fin = false;
   /* 逐字著色的時間線 */
@@ -8441,14 +8443,14 @@ function vidAfterCue(tok){
   const go = ()=>{
     if(tok!==VP.tok) return;
     if(VP.i >= v.to){ vidFinish(); return; }
-    const prevS = VID2[VP.i].s; VP.i++;
-    const sceneChange = VID2[VP.i].s !== prevS;
+    const prevS = VIDN()[VP.i].s; VP.i++;
+    const sceneChange = VIDN()[VP.i].s !== prevS;
     vidPush();                       /* 每一句都傳給學生機，字幕才會對準 */
     vidShow(sceneChange);
     vidSayCue(tok);
   };
   if(VP.echo){
-    const est = cueMs(VID2[VP.i].t, VP.rate);
+    const est = cueMs(VIDN()[VP.i].t, VP.rate);
     vidEcho(true);
     VP.gap = setTimeout(()=>{ vidEcho(false); go(); }, est * .9 + 600);
   } else VP.gap = setTimeout(go, 380);
@@ -8502,14 +8504,14 @@ function vidBar(est){
 }
 function vidEcho(on){ const e = document.getElementById('vidEcho'); if(e) e.classList.toggle('show', on); }
 function vidShow(scene){
-  const c = VID2[VP.i]; if(!c) return;
+  const c = VIDN()[VP.i]; if(!c) return;
   const sub = document.getElementById('vSub'), img = document.getElementById('vSlide'), st = document.getElementById('vStage');
   if(sub){ sub.innerHTML = VP.sub ? vidSubHTML(VP.i) : '<span class="vhide">🔇</span>'; sub.classList.remove('pop'); void sub.offsetWidth; if(!calmOn()) sub.classList.add('pop'); }
   if(img){
     const src = IMG[c.img] || '';
     if(img.getAttribute('data-s') !== String(c.s)){
       img.setAttribute('data-s', c.s); img.src = src;
-      const bx = document.getElementById('vBox'); if(bx) bx.style.setProperty('--ar', SLIDE_AR[c.s] || 1.6);
+      const bx = document.getElementById('vBox'); if(bx) bx.style.setProperty('--ar', SARN()[c.s] || 1.6);
       img.classList.remove('kb'); void img.offsetWidth; if(!calmOn()) img.classList.add('kb');
     }
   }
@@ -8537,7 +8539,7 @@ function tVideo(){
   const n = v.to - v.from + 1;
   const prog = Array.from({length:n}, (_,k)=>`<i onclick="vidSeek(${v.from+k})"></i>`).join('');
   const backLb = v.back==='lesson' ? '← 返回課堂' : '← 返回單元頁';
-  return `<div class="vid" id="vStage" data-fx="${VID2[VP.i].fx||''}">
+  return `<div class="vid" id="vStage" data-fx="${VIDN()[VP.i].fx||''}">
     <div class="vtop"><button class="btn sm" onclick="closeVideo()">${backLb}</button>
       <div class="vtitle">🎬 ${vidTitleOf(v)}</div><div class="vcnt" id="vCnt"></div>
       <div class="vprog" id="vProg">${prog}</div></div>
@@ -8574,17 +8576,17 @@ let SVT = null;
 function svTick(){
   const v = CTRL.vid, box = document.getElementById('svSub');
   if(CTRL.screen!=='video' || !v || !box){ clearInterval(SVT); SVT = null; return; }
-  const i = Math.max(0, Math.min(VID2.length-1, v.i));
+  const i = Math.max(0, Math.min(VIDN().length-1, v.i));
   if(v.end) return vPaint(box, i, 0, v.rate, v.k||1, true);
   if(!v.play) return;
   vPaint(box, i, Date.now() - v.t0, v.rate, v.k||1, false);
 }
-function svSay(i){ return `speak('${VID2[i].t.replace(/[《》\']/g,'')}')`; }
+function svSay(i){ return `speak('${VIDN()[i].t.replace(/[《》\']/g,'')}')`; }
 function sVideo(me){
   const v = CTRL.vid; if(!v) return wait('🎬','等待影片','請看大電視');
-  const i = Math.max(0, Math.min(VID2.length-1, v.i));
+  const i = Math.max(0, Math.min(VIDN().length-1, v.i));
   return `<div class="stu"><div class="q svid" id="svid" data-id="${v.id}">
-    <div class="vframe"><div class="vbox" id="svBox" style="--ar:${SLIDE_AR[VID2[i].s]||1.6}"><img id="svSlide" data-s="${VID2[i].s}" src="${IMG[VID2[i].img]||''}" alt=""></div></div>
+    <div class="vframe"><div class="vbox" id="svBox" style="--ar:${SARN()[VIDN()[i].s]||1.6}"><img id="svSlide" data-s="${VIDN()[i].s}" src="${IMG[VIDN()[i].img]||''}" alt=""></div></div>
     <div class="vsub s" id="svSub" data-sig="${i}|${v.sub}|${v.jp}">${v.sub?svSubHTML(i, v.jp):'<span class="vhide">🔇</span>'}</div>
     <div class="row" style="justify-content:center;margin-top:12px">
       <button class="btn mint" id="svSay" onclick="${svSay(i)}">🔊 ${T('聽一次')}</button></div>
@@ -8593,7 +8595,7 @@ function sVideo(me){
 }
 /* 同一段影片裏，只更新字幕和畫面，不重建整頁（避免閃爍） */
 function svUpdate(v){
-  const i = Math.max(0, Math.min(VID2.length-1, v.i));
+  const i = Math.max(0, Math.min(VIDN().length-1, v.i));
   const sub = document.getElementById('svSub'), im = document.getElementById('svSlide'), say = document.getElementById('svSay');
   const end = document.getElementById('svEnd');
   if(!sub || !im) return false;
@@ -8603,9 +8605,9 @@ function svUpdate(v){
     sub.innerHTML = v.sub ? svSubHTML(i, v.jp) : '<span class="vhide">🔇</span>';
     sub.classList.remove('pop'); void sub.offsetWidth; if(!calmOn()) sub.classList.add('pop');
     if(say) say.setAttribute('onclick', svSay(i));
-    if(im.getAttribute('data-s') !== String(VID2[i].s)){
-      im.setAttribute('data-s', VID2[i].s); im.src = IMG[VID2[i].img] || '';
-      const bx = document.getElementById('svBox'); if(bx) bx.style.setProperty('--ar', SLIDE_AR[VID2[i].s] || 1.6);
+    if(im.getAttribute('data-s') !== String(VIDN()[i].s)){
+      im.setAttribute('data-s', VIDN()[i].s); im.src = IMG[VIDN()[i].img] || '';
+      const bx = document.getElementById('svBox'); if(bx) bx.style.setProperty('--ar', SARN()[VIDN()[i].s] || 1.6);
     }
   }
   if(end) end.style.display = v.end ? '' : 'none';
@@ -8630,7 +8632,7 @@ function tVideoRender(tp){
 
 /* 教師單元頁：額外按掣 */
 function uAct(u){
-  if(+u===2) return `<button class="btn lemon" onclick="openVideo(0,${VID2.length-1},'unit')">🎬 播放整篇課文影片</button>
+  if(+u===2) return `<button class="btn lemon" onclick="openVideo(0,${VIDN().length-1},'unit')">🎬 播放整篇課文影片</button>
     <button class="btn lilac" onclick="goUnit('L')">🎧 單元二聆聽（第 10–13 節）</button>`;
   return '';
 }
@@ -8784,11 +8786,11 @@ function iSpot(key, id){
    計分：第一次就答對 = ⭐（$1）。 */
 function quizTrack(s){
   const t = (s && s.ws2) ? s.ws2 : (({1:'H',2:'M',3:'C'})[s && s.lv] || 'M');
-  return QUIZ2[t] ? t : 'M';
+  return QUIZN()[t] ? t : 'M';
 }
 function quizItems(sid){
-  if(ROLE==='t' && !sid) return QUIZ2[U2UI.zTrack || 'H'];
-  return QUIZ2[quizTrack(stu(sid || ME))] || [];
+  if(ROLE==='t' && !sid) return QUIZN()[U2UI.zTrack || 'H'];
+  return QUIZN()[quizTrack(stu(sid || ME))] || [];
 }
 function quizIdx(){ return ROLE==='t' ? (U2UI.zIdx || 0) : (myAns().zi || 0); }
 function quizDone(r){ return !!(r && (r.ok || (r.e||0) >= 2)); }
@@ -8800,7 +8802,7 @@ function quizStat(sid){
 }
 /* 老師版：全班進度＋可以預覽三份試題 */
 function tQuiz(){
-  const tr = U2UI.zTrack || 'H', items = QUIZ2[tr], i = Math.min(U2UI.zIdx||0, items.length-1), it = items[i];
+  const tr = U2UI.zTrack || 'H', items = QUIZN()[tr], i = Math.min(U2UI.zIdx||0, items.length-1), it = items[i];
   const rows = STUDENTS.map(s=>{
     const st = quizStat(s.id), pct = st.n ? Math.round(st.done/st.n*100) : 0;
     return `<div class="scard ${st.done>=st.n?'done':''}"><div class="nm">${esc(s.n)}<span class="lv g${({H:1,M:2,C:3})[st.tr]}">${WS_TRN[st.tr]}</span></div>
@@ -8808,12 +8810,12 @@ function tQuiz(){
       <div class="st">${st.done>=st.n ? `🎉 完成　⭐ ${st.star}／${st.n}` : `做到第 ${Math.min(st.done+1, st.n)} 題　⭐ ${st.star}`}</div></div>`;
   }).join('');
   const key = 'z'+i;
-  return `<div class="note">📝 <b>單元小測</b>：每位同學按自己的組別作答（高組 ${QUIZ2.H.length} 題、中組 ${QUIZ2.M.length} 題、初組 ${QUIZ2.C.length} 題），
+  return `<div class="note">📝 <b>單元小測</b>：每位同學按自己的組別作答（高組 ${QUIZN().H.length} 題、中組 ${QUIZN().M.length} 題、初組 ${QUIZN().C.length} 題），
       自己的速度，做完一題自動到下一題。第一次就答對得 ⭐（$1）；答錯可以再試一次，錯兩次會顯示答案。</div>
     <div class="sgrid" style="margin-bottom:16px">${rows}</div>
     <h3 class="sec">👀 預覽試題（在大電視示範，不會計分）</h3>
     <div class="row" style="margin-bottom:10px">
-      ${['H','M','C'].map(t=>`<button class="btn sm ${t===tr?'mint':''}" onclick="quizPreview('${t}',0)">${WS_TRN[t]}（${QUIZ2[t].length} 題）</button>`).join('')}
+      ${['H','M','C'].map(t=>`<button class="btn sm ${t===tr?'mint':''}" onclick="quizPreview('${t}',0)">${WS_TRN[t]}（${QUIZN()[t].length} 題）</button>`).join('')}
       <span class="sp1" style="flex:1"></span>
       <button class="btn sm" onclick="quizPreview('${tr}',${i-1})" ${i?'':'disabled'}>← 上一題</button>
       <b>第 ${i+1}／${items.length} 題</b>
@@ -8822,7 +8824,7 @@ function tQuiz(){
     <div class="q tv it it-${it.k}">${iView(it, key)}</div>
     <div class="row" style="margin-top:14px"><button class="btn lemon" onclick="tStep('review')">小測完成 → 總結算</button></div>`;
 }
-function quizPreview(t, i){ U2UI.zTrack = t; U2UI.zIdx = Math.max(0, Math.min(QUIZ2[t].length-1, i)); U2UI.demo = {}; U2UI.sel = {}; render(); }
+function quizPreview(t, i){ U2UI.zTrack = t; U2UI.zIdx = Math.max(0, Math.min(QUIZN()[t].length-1, i)); U2UI.demo = {}; U2UI.sel = {}; render(); }
 /* 學生版 */
 function sQuiz(me){
   const items = quizItems(), i = quizIdx(), n = items.length;
@@ -9877,6 +9879,758 @@ itemsOf = function(set){
     return {...it};
   });
 })();
+
+
+/* ================================================================
+   ⭐ 單元三　認識中國（v41）—— 課文、詞語、課文影片、句子、問答
+   圖片全放在 u3/ 資料夾（w＝詞語圖片、s＝大圖書畫面），一律以「3:詞語」引用
+   沿用單元二的課堂引擎（題型、計分、影片播放器）；工作紙、生活語文、遊戲、小測在下一階段加入
+   ================================================================ */
+const U3IMG = {"中國": "u3/w01.jpg","傳統": "u3/w02.jpg","國家": "u3/w03.jpg","中國人": "u3/w04.jpg","飲食": "u3/w05.jpg","文化": "u3/w06.jpg","特色": "u3/w07.jpg","粥": "u3/w08.jpg","麵": "u3/w09.jpg","點心": "u3/w10.jpg","餃子": "u3/w11.jpg","美味": "u3/w12.jpg","節日": "u3/w13.jpg","農曆新年": "u3/w14.jpg","端午節": "u3/w15.jpg","中秋節": "u3/w16.jpg","重陽節": "u3/w17.jpg","拜年": "u3/w18.jpg","清明節": "u3/w19.jpg","掃墓": "u3/w20.jpg","賽": "u3/w21.jpg","賽龍舟": "u3/w22.jpg","吃": "u3/w23.jpg","糉子": "u3/w24.jpg","玩": "u3/w25.jpg","燈籠": "u3/w26.jpg","月餅": "u3/w27.jpg","登高": "u3/w28.jpg","歷史悠久": "u3/w29.jpg","外國人": "u3/w30.jpg","自豪": "u3/w31.jpg","賞月": "u3/w32.jpg","家人": "u3/w33.jpg","煮食方法": "u3/w34.jpg","煎": "u3/w35.jpg","炒": "u3/w36.jpg","炸": "u3/w37.jpg","燉": "u3/w38.jpg","天安門廣場": "u3/w39.jpg","萬里長城": "u3/w40.jpg","天壇": "u3/w41.jpg","祖國": "u3/w42.jpg","親友": "u3/w43.jpg","筷子": "u3/w44.jpg","飄色巡遊": "u3/w45.jpg","佛誕": "u3/w46.jpg","旅遊景點": "u3/w47.jpg","龍舟": "u3/w22.jpg","slide1": "u3/s01.jpg","slide2": "u3/s02.jpg","slide3": "u3/s03.jpg","slide4": "u3/s04.jpg","slide5": "u3/s05.jpg","slide6": "u3/s06.jpg","slide7": "u3/s07.jpg","slide8": "u3/s08.jpg","slide9": "u3/s09.jpg","slide10": "u3/s10.jpg","gq": "u3/gq.jpg","r1": "u3/r1.jpg","r2": "u3/r2.jpg","國慶": "u3/gq.jpg","皮蛋瘦肉粥": "u3/w48.jpg","炒麵": "u3/w49.jpg","國旗": "u3/w50.jpg","食譜": "u3/r1.jpg"};
+Object.keys(U3IMG).forEach(k=>{ IMG['3:'+k] = U3IMG[k]; });
+const V3 = (w, en, img)=>({w, en, img:'3:'+(img||w)});
+
+/* 十連堂（按課文句子分課；cues＝課文影片的字幕範圍） */
+const LESSONS3 = [
+ {no:1,  title:'中國', sentence:'中國是一個傳統文化的國家。', pages:['slide2'], cues:[0,1],
+  keys:['中國','傳統','國家'],
+  vocab:[V3('中國','China'), V3('傳統','Tradition'), V3('國家','Country')]},
+ {no:2,  title:'飲食文化', sentence:'中國人很重視飲食的文化，有很多特色食物，例如：粥、麵、點心、餃子……等。中國的食物都很美味。',
+  pages:['slide3'], cues:[2,5],
+  keys:['中國人','飲食','文化','特色'],
+  vocab:[V3('中國人','Chinese people'), V3('飲食','Food and drink'), V3('文化','Culture'), V3('特色','Special features')]},
+ {no:3,  title:'特色食物', sentence:'中國人很重視飲食的文化，有很多特色食物，例如：粥、麵、點心、餃子……等。中國的食物都很美味。',
+  pages:['slide3'], cues:[2,5],
+  keys:['粥','麵','點心','餃子','美味'],
+  vocab:[V3('粥','Congee'), V3('麵','Noodles'), V3('點心','Dim sum'), V3('餃子','Dumplings'), V3('美味','Delicious')]},
+ {no:4,  title:'傳統節日', sentence:'中國有很多不同的傳統節日，例如：農曆新年、端午節、中秋節、重陽節……等，每個節日都有不同的傳統特色。',
+  pages:['slide4'], cues:[6,8],
+  keys:['節日','農曆新年','端午節','中秋節','重陽節'],
+  vocab:[V3('節日','Festival'), V3('農曆新年','Lunar New Year'), V3('端午節','Dragon Boat Festival'),
+         V3('中秋節','Mid-Autumn Festival'), V3('重陽節','Chung Yeung Festival')]},
+ {no:5,  title:'農曆新年', sentence:'農曆新年的時候，家人會一起拜年。', pages:['slide5'], cues:[9,10],
+  keys:['農曆新年','拜年'],
+  vocab:[V3('農曆新年','Lunar New Year'), V3('拜年','Pay a New Year visit'), V3('家人','Family members')]},
+ {no:6,  title:'清明節', sentence:'清明節的時候，家人會一起掃墓。', pages:['slide6'], cues:[11,12],
+  keys:['清明節','掃墓'],
+  vocab:[V3('清明節','Ching Ming Festival'), V3('掃墓','Sweep the graves')]},
+ {no:7,  title:'端午節', sentence:'端午節的時候，家人會一起看賽龍舟，也會吃糉子。', pages:['slide7'], cues:[13,15],
+  keys:['端午節','賽','龍舟','吃','糉子'],
+  vocab:[V3('端午節','Dragon Boat Festival'), V3('賽','Race'), V3('龍舟','Dragon boat'), V3('吃','Eat'), V3('糉子','Rice dumpling')]},
+ {no:8,  title:'中秋節', sentence:'中秋節的時候，家人會一起賞月和玩燈籠，也會吃月餅。', pages:['slide8'], cues:[16,18],
+  keys:['中秋節','玩','燈籠','月餅'],
+  vocab:[V3('中秋節','Mid-Autumn Festival'), V3('賞月','Admire the moon'), V3('玩','Play'), V3('燈籠','Lantern'), V3('月餅','Mooncake')]},
+ {no:9,  title:'重陽節', sentence:'重陽節的時候，家人會一起登高。', pages:['slide9'], cues:[19,20],
+  keys:['重陽節','登高'],
+  vocab:[V3('重陽節','Chung Yeung Festival'), V3('登高','Climb up high')]},
+ {no:10, title:'我感到很自豪', sentence:'中國的傳統歷史悠久，外國人都喜歡到中國感受當地文化。身為中國人，我感到很自豪。',
+  pages:['slide10'], cues:[21,24],
+  keys:['傳統','歷史悠久','外國人','文化','自豪'],
+  vocab:[V3('歷史悠久','A long history'), V3('外國人','Foreigners'), V3('自豪','Proud'), V3('傳統','Tradition'), V3('文化','Culture')]}
+];
+LESSONS3.forEach(l=>{ l.page = '3:'+l.pages[0]; });
+
+/* 課文影片：一格一句字幕；s＝第幾張大圖書畫面 */
+const SLIDE_AR3 = {"1": 1.7771, "2": 1.682, "3": 1.95, "4": 1.9764, "5": 1.6711, "6": 1.6044, "7": 1.8073, "8": 1.7852, "9": 1.607, "10": 1.735};
+const VID3 = [
+  {s:1,  t:'《認識中國》'},
+  {s:2,  t:'中國是一個傳統文化的國家。'},
+  {s:3,  t:'中國人很重視飲食的文化，'},
+  {s:3,  t:'有很多特色食物，'},
+  {s:3,  t:'例如：粥、麵、點心、餃子……等。'},
+  {s:3,  t:'中國的食物都很美味。'},
+  {s:4,  t:'中國有很多不同的傳統節日，'},
+  {s:4,  t:'例如：農曆新年、端午節、中秋節、重陽節……等，'},
+  {s:4,  t:'每個節日都有不同的傳統特色，例如：'},
+  {s:5,  t:'農曆新年的時候，'},
+  {s:5,  t:'家人會一起拜年。'},
+  {s:6,  t:'清明節的時候，'},
+  {s:6,  t:'家人會一起掃墓。'},
+  {s:7,  t:'端午節的時候，'},
+  {s:7,  t:'家人會一起看賽龍舟，'},
+  {s:7,  t:'也會吃糉子。'},
+  {s:8,  t:'中秋節的時候，'},
+  {s:8,  t:'家人會一起賞月和玩燈籠，'},
+  {s:8,  t:'也會吃月餅。'},
+  {s:9,  t:'重陽節的時候，'},
+  {s:9,  t:'家人會一起登高。'},
+  {s:10, t:'中國的傳統歷史悠久，'},
+  {s:10, t:'外國人都喜歡到中國感受當地文化。'},
+  {s:10, t:'身為中國人，'},
+  {s:10, t:'我感到很自豪。'}
+];
+VID3.forEach((c,i)=>{ c.i = i; c.img = '3:slide'+c.s; });
+const TEXT3 = [
+  ['中國是一個傳統文化的國家。'],
+  ['中國人很重視飲食的文化，有很多特色食物，例如：粥、麵、點心、餃子……等。中國的食物都很美味。'],
+  ['中國有很多不同的傳統節日，例如：農曆新年、端午節、中秋節、重陽節……等，每個節日都有不同的傳統特色，例如：',
+   '農曆新年的時候，家人會一起拜年。','清明節的時候，家人會一起掃墓。','端午節的時候，家人會一起看賽龍舟，也會吃糉子。',
+   '中秋節的時候，家人會一起賞月和玩燈籠，也會吃月餅。','重陽節的時候，家人會一起登高。'],
+  ['中國的傳統歷史悠久，外國人都喜歡到中國感受當地文化。身為中國人，我感到很自豪。']
+];
+
+/* 💡 解釋 */
+const EXPLAIN3 = ({
+ '中國':['🇨🇳','我們的國家，有很長的歷史。','China, our country, with a long history.'],
+ '傳統':['🏮','很久以前已經有，一直流傳到今天的習慣。','Customs passed down from long ago.'],
+ '國家':['🗺️','有人民、土地和政府的地方，例如中國、日本。','A country, such as China or Japan.'],
+ '中國人':['🙋','中國的人民。','The people of China.'],
+ '飲食':['🍚','飲是喝，食是吃；飲食就是吃喝。','Eating and drinking.'],
+ '文化':['🎎','一個地方的人的生活習慣、藝術和節日。','The way of life, arts and festivals of a people.'],
+ '特色':['✨','特別的地方，和別人不一樣。','Something special and different.'],
+ '粥':['🥣','用米加很多水煮成的食物。','Rice cooked with lots of water.'],
+ '麵':['🍜','用麵粉做成、長長的食物。','Long strips made from flour.'],
+ '點心':['🥟','在茶樓吃的小食，例如蝦餃、燒賣。','Small dishes eaten at a Chinese restaurant, like har gow.'],
+ '餃子':['🥟','麵皮包着餡料的食物。','Dough wrapped around a filling.'],
+ '美味':['😋','味道很好，很好吃。','Tastes very good.'],
+ '節日':['🎉','值得慶祝的日子。','A special day for celebrating.'],
+ '農曆新年':['🧧','中國人最重要的節日，又叫春節。','Chinese New Year, the most important Chinese festival.'],
+ '端午節':['🐉','農曆五月初五，會划龍舟、吃糉子。','The fifth day of the fifth lunar month: dragon boats and rice dumplings.'],
+ '中秋節':['🥮','農曆八月十五，月亮又大又圓。','The fifteenth day of the eighth lunar month; the moon is full.'],
+ '重陽節':['⛰️','農曆九月初九，人們會登高。','The ninth day of the ninth lunar month; people climb up high.'],
+ '拜年':['🧧','新年時去親友家，說祝福的話。','Visiting relatives at New Year and giving good wishes.'],
+ '清明節':['🌿','拜祭祖先的節日。','A festival for remembering our ancestors.'],
+ '掃墓':['🪦','到祖先的墳前打掃和拜祭。','Cleaning and visiting the graves of ancestors.'],
+ '賽':['🏁','比賽，看看誰最快、最好。','A race or competition.'],
+ '龍舟':['🐉','船頭像龍頭的長船。','A long boat with a dragon head.'],
+ '吃':['😋','把食物放進口裏。','To eat.'],
+ '糉子':['🍙','用竹葉包着糯米的食物，端午節吃。','Sticky rice wrapped in leaves, eaten at the Dragon Boat Festival.'],
+ '玩':['🪀','做遊戲，令自己開心。','To play.'],
+ '燈籠':['🏮','裏面有燈、可以提着的裝飾。','A lantern you can carry.'],
+ '月餅':['🥮','圓圓的餅，中秋節吃。','Round cakes eaten at Mid-Autumn Festival.'],
+ '賞月':['🌕','一起欣賞又大又圓的月亮。','Admiring the full moon together.'],
+ '登高':['🥾','走到高的地方，例如行山。','Going up high, such as hiking up a hill.'],
+ '家人':['👨‍👩‍👧','和我住在一起的家庭成員。','The people in my family.'],
+ '歷史悠久':['📜','有很長很長的歷史。','Having a very long history.'],
+ '外國人':['🌍','不是中國人，來自其他國家的人。','People from other countries.'],
+ '自豪':['🏅','覺得很光榮、很開心。','Feeling proud.']
+});
+
+/* 單元三的粵拼：補字、指定讀音會變的詞語（合併入單元二的詞語讀音表） */
+(function(){
+  const J3 = {囗:'wai4',悠:'jau4',豪:'hou4',糉:'zung3',粥:'zuk1',麵:'min6',餃:'gaau2',餅:'beng2',籠:'lung4',曆:'lik6',
+    墓:'mou6',舟:'zau1',賽:'coi3',陽:'joeng4',端:'dyun1',午:'ng5',秋:'cau1',掃:'sou3',統:'tung2',傳:'cyun4',
+    卑:'bei1',煎:'zin1',炒:'caau2',炸:'zaa3',燉:'dan6',啚:'pei2',園:'jyun4',團:'tyun4',圖:'tou4',賞:'soeng2',
+    化:'faa3',登:'dang1',史:'si2',參:'caam1',萬:'maan6',里:'lei5',壇:'taan4',袁:'jyun4',擁:'jung2',鮮:'sin1',燒:'siu1',焦:'ziu1',
+    霉:'mui4',裙:'kwan4',漂:'piu3',獅:'si1',祭:'zai3',尊:'zyun1',燭:'zuk1',划:'waa4',榮:'wing4',冠:'gun3',軍:'gwan1',寒:'hon4',
+    羹:'gang1',聖:'sing3',誕:'daan3',恭:'gung1',財:'coi4',旅:'leoi5',墳:'fan4',赤:'cek3',柱:'cyu5',埔:'bou3',飛:'fei1',械:'haai6',
+    虎:'fu2',害:'hoi6',民:'man4',政:'zing3',府:'fu2',藝:'ngai6',術:'seot6',蝦:'haa1',餡:'haam2',值:'zik6',船:'syun4',竹:'zuk1',
+    葉:'jip6',糯:'no6',飾:'sik1',欣:'jan1'};
+  for(const k in J3) if(!JYUT[k]) JYUT[k] = J3[k];
+  Object.assign(FIX2, {
+    '重陽節':['cung4','joeng4','zit3'], '重陽':['cung4','joeng4'], '重視':['zung6','si6'], '身為':['san1','wai4'],
+    '當地':['dong1','dei6'], '傳統':['cyun4','tung2'], '點心':['dim2','sam1'], '月餅':['jyut6','beng2'],
+    '糉子':['zung2','zi2'], '玩燈籠':['waan2','dang1','lung4'], '玩具':['wun6','geoi6'], '弟弟':['dai4','dai2'],
+    '姐姐':['ze4','ze1'], '味道差':['mei6','dou6','caa1'], '長城':['coeng4','sing4'], '行花市':['haang4','faa1','si5'],
+    '好吃':['hou2','hek3'], '皮蛋':['pei4','daan2'], '利是':['lai6','si6'], '行山':['haang4','saan1'], '感受':['gam2','sau6']
+  });
+  const ks = Object.keys(FIX2).sort((a,b)=>b.length-a.length);
+  FIX2RE = new RegExp('('+ks.join('|')+')');
+})();
+
+/* ================================================================
+   單元三：句子教學（SENT3）與問答（QA3）。圖片寫詞語名，程式自動指向 u3/ 的圖片
+   時地人事顏色和老師的卡牌一致：時間黃（3）、人物粉紅（2）、事情藍（1）；連接詞紫（5）、標點橙（6）
+   ================================================================ */
+const SENT3 = {}, QA3 = {};
+const BK_TPE = [['c','事情','✨'],['b','人物','🙋'],['a','時間','🕘']];   /* 盒子顏色：藍、粉紅、黃 */
+
+/* ───────────── 第 1 連堂　中國、傳統、國家 ───────────── */
+SENT3[1] = [
+  IT.th('rule',{tag:'認識中國', q:'中國著名的地方', ico:'🏯',
+    lines:['中國是我們的國家，有很多著名的地方。','外國人都喜歡去參觀。'],
+    chips:[{t:'萬里長城',img:'萬里長城'},{t:'天安門廣場',img:'天安門廣場'},{t:'天壇',img:'天壇'}]}),
+  IT.th('say',{tag:'認識中國', q:'中國是一個怎樣的國家？', img:'傳統',
+    lines:['中國有很長的歷史。','中國有很多傳統文化，例如：書法、剪紙、節日。']}),
+  IT.th('rule',{tag:'名詞', q:'名詞：國家的名稱', ico:'🗺️',
+    lines:['國家的名稱是名詞。','例如：中國、英國、日本、法國。'],
+    chips:[{t:'中國',img:'中國'},{t:'國家',img:'國家'}]}),
+  IT.mu('選出所有國家的名稱。',[O_('中國',1,0,'🇨🇳'),O_('英國',1,0,'🇬🇧'),O_('日本',1,0,'🇯🇵'),O_('法國',1,0,'🇫🇷'),
+        O_('月餅',0,'月餅'),O_('燈籠',0,'燈籠')],{tag:'名詞', qe:'Choose all the names of countries.',
+        hint:{t:'中國、英國、日本、法國都是國家的名稱。'}}),
+  IT.th('comp',{tag:'部首', q:'部首「口」（圍部）', ctr:'囗',
+    sats:[{c:'或',w:'國',em:'🇨🇳'},{c:'啚',w:'圖',em:'🖼️'},{c:'袁',w:'園',em:'🌳'},{c:'專',w:'團',em:'👨‍👩‍👧'}],
+    note:'「口」圍在字的外面，叫「圍部」。按一按右邊的部件，看看組成甚麼字。'}),
+  IT.ch('「口」加上「或」，是甚麼字？','國',['圖','園','團'],{tag:'部首', qe:'囗 + 或 = ?'}),
+  IT.so([['a','有圍部「口」','⬜'],['b','沒有圍部','🚫']],[S_('國','a'),S_('圖','a'),S_('園','a'),S_('團','a'),
+        S_('人','b'),S_('大','b'),S_('月','b'),S_('年','b')],
+    {tag:'部首', q:'分一分：這個字有沒有圍部「口」？', qe:'Does the character have the enclosure radical?', cnt:{1:8,2:6,3:4}}),
+  IT.od(['中國','是','一個','傳統文化的','國家','。'],{tag:'句子', q:'排一排：把詞語排成課文句子', qe:'Put the words in order', img:'中國'})
+];
+QA3[1] = [
+  IT.ch('中國是一個怎樣的國家？','傳統文化的國家',['沒有歷史的國家','很細小的國家','很寒冷的國家'],
+    {qe:'What kind of country is China?', img:'中國', hint:{sent:'中國是一個（傳統文化）的國家。', img:'傳統'}}),
+  IT.tf('中國是一個傳統文化的國家。',true,{qe:'China is a country with traditional culture.', img:'中國'}),
+  IT.mt([{img:'中國',r:'中國'},{img:'傳統',r:'傳統'},{img:'國家',r:'國家'}],{q:'配一配：圖片和詞語', qe:'Match the pictures with the words'}),
+  IT.fl('中國是一個＿＿文化的國家。',[['傳統','科技','冰凍']],{qe:'Fill in the blank', hint:{sent:'中國是一個（傳統）文化的國家。'}}),
+  IT.ch('「國」字的部首是甚麼？','口（圍部）',['人','木','水'],{tag:'部首', qe:'What is the radical of 國?', hint:{t:'「國」的外面有一個「口」，叫圍部。'}}),
+  IT.ch('聽一聽，選出「國家」。','國家',['中國','傳統','節日'],{qe:'Listen and pick the word', po:1, pe:1, say:'國家'}),
+  IT.ch('請寫出：中國是一個傳統文化的（　　）。','國家',['學校','家庭'],
+    {qe:'Write: China is a ___ with traditional culture.', wr:true, img:'國家', hint:{sent:'中國是一個傳統文化的（國家）。', img:'國家'}}),
+  IT.tk('你的祖國是甚麼國家？說一說：「我的祖國是……」',{tag:'說話', tip:'引導學生說出「我的祖國是中國」。'})
+];
+
+/* ───────────── 第 2 連堂　中國人、飲食、文化、特色 ───────────── */
+SENT3[2] = [
+  IT.th('say',{tag:'飲食文化', q:'甚麼是「飲食」？', img:'飲食',
+    lines:['「飲」是喝，「食」是吃。','中國人很重視吃甚麼、怎樣吃，這就是飲食文化。']}),
+  IT.th('strips',{tag:'句子', q:'誰很重視甚麼？',
+    rows:[{parts:[P('中國人',2,'誰'),P('很重視',5,'怎樣'),P('飲食的文化',1,'甚麼'),P('。',6,'句號')], img:'中國人'}],
+    note:'這句話說出：誰（中國人）很重視甚麼（飲食的文化）。'}),
+  IT.so([['a','飲（喝）','🥤'],['b','食（吃）','🍚']],[S_('茶','a',0,'🍵'),S_('水','a',0,'💧'),S_('牛奶','a',0,'🥛'),S_('果汁','a',0,'🧃'),
+        S_('粥','b','粥'),S_('麵','b','麵'),S_('點心','b','點心'),S_('餃子','b','餃子')],
+    {tag:'詞語', q:'分一分：是「飲」，還是「食」？', qe:'Drink or eat?', cnt:{1:8,2:6,3:4}}),
+  IT.ch('「特色」是甚麼意思？','特別的地方',['相同的東西','不好的地方','很貴的東西'],{tag:'詞語', qe:'What does 特色 mean?', img:'特色'}),
+  IT.th('rule',{tag:'動詞', q:'動詞：煮食的方式', ico:'🍳',
+    lines:['煮食物的方法都是動作，是動詞。','中國菜常用：煎、炒、炸、燉。'],
+    chips:[{t:'煎',img:'煎'},{t:'炒',img:'炒'},{t:'炸',img:'炸'},{t:'燉',img:'燉'}]}),
+  IT.mt([{img:'煎',r:'煎'},{img:'炒',r:'炒'},{img:'炸',r:'炸'},{img:'燉',r:'燉'}],
+    {tag:'動詞', q:'配一配：煮食的方式', qe:'Match the cooking methods', cnt:{1:4,2:3,3:2}}),
+  IT.od(['中國人','很重視','飲食的','文化','。'],{tag:'句子', q:'排一排，組成句子', qe:'Make a sentence', img:'飲食'}),
+  IT.tk('你最喜歡吃哪一款中國菜？是用甚麼方法煮的？',{tag:'說話', tip:'例如：我最喜歡吃炒飯，是用「炒」的方法煮的。'})
+];
+QA3[2] = [
+  IT.ch('中國人很重視甚麼文化？','飲食的文化',['電腦的文化','汽車的文化','運動的文化'],
+    {qe:'What culture do Chinese people value?', img:'飲食', hint:{sent:'中國人很重視（飲食）的文化。', img:'飲食'}}),
+  IT.tf('中國人很重視飲食的文化。',true,{qe:'Chinese people value food culture.', img:'中國人'}),
+  IT.ch('中國有很多甚麼食物？','特色食物',['冰凍食物','罐頭食物','快餐食物'],
+    {qe:'What kind of food does China have a lot of?', img:'特色', hint:{sent:'有很多（特色）食物。', img:'特色'}}),
+  IT.mt([{img:'中國人',r:'中國人'},{img:'飲食',r:'飲食'},{img:'文化',r:'文化'},{img:'特色',r:'特色'}],
+    {q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:4,2:3,3:2}}),
+  IT.fl('中國人很重視＿＿的文化，有很多＿＿食物。',[['飲食','電腦','汽車'],['特色','冰凍','罐頭']],
+    {qe:'Fill in the blanks', hint:{sent:'中國人很重視（飲食）的文化，有很多（特色）食物。'}}),
+  IT.ch('看圖，這是甚麼煮食方式？','炒',['煎','炸','燉'],{tag:'動詞', qe:'Which cooking method is this?', img:'炒'}),
+  IT.ch('請寫出：中國人很重視飲食的（　　）。','文化',['文字','文具'],
+    {qe:'Write: Chinese people value food ___.', wr:true, img:'文化', hint:{sent:'中國人很重視飲食的（文化）。', img:'文化'}}),
+  IT.tk('中國人吃飯時，會用甚麼餐具？',{tag:'說話', tip:'例如：筷子、碗、匙羹。筷子是中國飲食文化的特色。', img:'筷子'})
+];
+
+/* ───────────── 第 3 連堂　粥、麵、點心、餃子、美味 ───────────── */
+SENT3[3] = [
+  IT.th('rule',{tag:'名詞', q:'名詞：中國的特色食物', ico:'🍜',
+    lines:['食物的名稱是名詞。','粥、麵、點心、餃子，都是中國的特色食物。'],
+    chips:[{t:'粥',img:'粥'},{t:'麵',img:'麵'},{t:'點心',img:'點心'},{t:'餃子',img:'餃子'}]}),
+  IT.th('strips',{tag:'句式', q:'句式：擁有名詞＋名詞',
+    rows:[{parts:[P('中國',1,'誰的'),P('的',5,'的'),P('食物',3,'甚麼東西')], img:'點心'},
+          {parts:[P('弟弟',1,'誰的'),P('的',5,'的'),P('玩具',3,'甚麼東西')], img:'玩'}],
+    note:'「誰的＋東西」：說出東西是屬於誰的。'}),
+  IT.od(['中國','的','食物'],{tag:'句式', q:'排一排：「中國的食物」', qe:'Put the words in order', img:'點心'}),
+  IT.ch('哪一個是「擁有名詞＋名詞」？','弟弟的玩具',['吃月餅','很美味','一起登高'],{tag:'句式', qe:'Which one shows who owns something?'}),
+  IT.th('rule',{tag:'形容詞', q:'形容詞：食物的味道', ico:'😋',
+    lines:['形容詞可以說出食物的味道。','好吃的食物：美味、好吃。不好吃：味道差。'],
+    chips:[{t:'美味',img:'美味'},{t:'好吃'},{t:'味道差'}]}),
+  IT.so([['a','美味、好吃','😋'],['b','味道差','🤢']],[S_('熱辣辣的點心','a','點心'),S_('香噴噴的粥','a','粥'),S_('新鮮的餃子','a','餃子'),
+        S_('燒焦了的飯','b',0,'🍚'),S_('變壞了的牛奶','b',0,'🥛'),S_('發霉的麵包','b',0,'🍞')],
+    {tag:'形容詞', q:'分一分：美味，還是味道差？', qe:'Tasty or not?', cnt:{1:6,2:6,3:4}}),
+  IT.th('strips',{tag:'陳述句', q:'陳述句：擁有名詞＋名詞＋形容詞',
+    rows:[{parts:[P('中國',1,'誰的'),P('的',5,'的'),P('食物',3,'東西'),P('很美味',2,'怎樣'),P('。',4,'句號')], img:'美味'},
+          {parts:[P('姐姐',1,'誰的'),P('的',5,'的'),P('裙子',3,'東西'),P('真漂亮',2,'怎樣'),P('。',4,'句號')]}],
+    note:'陳述句說出一件事情，句尾用句號。'}),
+  IT.od(['中國','的','食物','很','美味','。'],{tag:'陳述句', q:'排一排，組成陳述句', qe:'Make a sentence', img:'美味'})
+];
+QA3[3] = [
+  IT.mu('選出課文提到的中國特色食物。',[O_('粥',1,'粥'),O_('麵',1,'麵'),O_('點心',1,'點心'),O_('餃子',1,'餃子'),
+        O_('漢堡包',0,0,'🍔'),O_('薄餅',0,0,'🍕')],{qe:'Choose the Chinese foods in the text.', hint:{sent:'例如：（粥、麵、點心、餃子）……等。'}}),
+  IT.ch('中國的食物怎樣？','很美味',['很難吃','很少','很貴'],
+    {qe:'What is Chinese food like?', img:'美味', hint:{sent:'中國的食物都很（美味）。', img:'美味'}}),
+  IT.tf('粥、麵、點心和餃子都是中國的特色食物。',true,{qe:'Congee, noodles, dim sum and dumplings are Chinese foods.', img:'點心'}),
+  IT.ch('聽一聽，選出「餃子」。','餃子',['粥','麵','點心'],{qe:'Listen and pick the word', po:1, pe:1, say:'餃子'}),
+  IT.mt([{img:'粥',r:'粥'},{img:'麵',r:'麵'},{img:'點心',r:'點心'},{img:'餃子',r:'餃子'}],
+    {q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:4,2:3,3:2}}),
+  IT.fl('中國的食物都很＿＿。',[['美味','寒冷','高大']],{qe:'Fill in the blank', hint:{sent:'中國的食物都很（美味）。'}}),
+  IT.od(['姐姐','的','裙子','真','漂亮','。'],{tag:'陳述句', qe:'Put the words in order'}),
+  IT.ch('請寫出：中國的食物都很（　　）。','美味',['美麗','味道'],
+    {qe:'Write: Chinese food is very ___.', wr:true, img:'美味', hint:{sent:'中國的食物都很（美味）。', img:'美味'}}),
+  IT.tk('說一說：「＿＿的食物很美味。」',{tag:'說話', tip:'例如：媽媽的食物很美味、茶樓的點心很美味。'})
+];
+
+/* ───────────── 第 4 連堂　節日、農曆新年、端午節、中秋節、重陽節 ───────────── */
+SENT3[4] = [
+  IT.th('rule',{tag:'名詞', q:'名詞：中國節日的名稱', ico:'🏮',
+    lines:['節日的名稱是名詞。','中國的傳統節日：農曆新年、清明節、端午節、中秋節、重陽節。'],
+    chips:[{t:'農曆新年',img:'農曆新年'},{t:'清明節',img:'清明節'},{t:'端午節',img:'端午節'},{t:'中秋節',img:'中秋節'},{t:'重陽節',img:'重陽節'}]}),
+  IT.th('strips',{tag:'句子', q:'中國有很多不同的傳統節日',
+    rows:[{parts:[P('中國',1,'哪裏'),P('有',5,'有'),P('很多不同的',2,'多少'),P('傳統節日',3,'甚麼'),P('。',4,'句號')], img:'節日'}]}),
+  IT.so([['a','節日','🏮'],['b','食物','🍜']],[S_('農曆新年','a','農曆新年'),S_('端午節','a','端午節'),S_('中秋節','a','中秋節'),S_('重陽節','a','重陽節'),
+        S_('粥','b','粥'),S_('麵','b','麵'),S_('點心','b','點心'),S_('餃子','b','餃子')],
+    {tag:'名詞', q:'分一分：是節日，還是食物？', qe:'Festival or food?', cnt:{1:8,2:6,3:4}}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：農曆新年', words:['農曆新年']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','農曆新年',['中秋節','端午節','重陽節'],{tag:'粵拼', cue:'nung4 lik6 san1 nin4', say:'農曆新年', po:1, pe:1}),
+  IT.mt([{img:'農曆新年',r:'拜年'},{img:'清明節',r:'掃墓'},{img:'端午節',r:'賽龍舟'},{img:'中秋節',r:'賞月'},{img:'重陽節',r:'登高'}],
+    {tag:'傳統特色', q:'配一配：每個節日都有不同的傳統特色', qe:'Match the festivals with their customs', cnt:{1:5,2:4,3:2}}),
+  IT.od(['中國','有','很多','不同的','傳統節日','。'],{tag:'句子', q:'排一排，組成句子', qe:'Make a sentence', img:'節日'}),
+  IT.tk('你最喜歡哪一個中國傳統節日？為甚麼？',{tag:'說話', tip:'可以用「我最喜歡……，因為……」回答。'})
+];
+QA3[4] = [
+  IT.ch('中國有很多不同的甚麼？','傳統節日',['電器','汽車','學校'],
+    {qe:'What does China have many of?', img:'節日', hint:{sent:'中國有很多不同的（傳統節日）。', img:'節日'}}),
+  IT.mu('選出課文提到的中國傳統節日。',[O_('農曆新年',1,'農曆新年'),O_('端午節',1,'端午節'),O_('中秋節',1,'中秋節'),O_('重陽節',1,'重陽節'),
+        O_('聖誕節',0,0,'🎄'),O_('情人節',0,0,'💝')],{qe:'Choose the Chinese festivals in the text.',
+        hint:{t:'課文提到：農曆新年、端午節、中秋節、重陽節。'}}),
+  IT.tf('聖誕節是中國的傳統節日。',false,{qe:'Christmas is a traditional Chinese festival.', hint:{t:'聖誕節是外國的節日。'}}),
+  IT.ch('聽一聽，選出「中秋節」。','中秋節',['端午節','重陽節','農曆新年'],{qe:'Listen and pick the festival', po:1, pe:1, say:'中秋節'}),
+  IT.mt([{img:'農曆新年',r:'農曆新年'},{img:'端午節',r:'端午節'},{img:'中秋節',r:'中秋節'},{img:'重陽節',r:'重陽節'}],
+    {q:'配一配：圖片和節日', qe:'Match the pictures with the festivals', cnt:{1:4,2:3,3:2}}),
+  IT.fl('每個＿＿都有不同的傳統特色。',[['節日','學校','電器']],{qe:'Fill in the blank', hint:{sent:'每個（節日）都有不同的傳統特色。'}}),
+  IT.ch('請寫出：中國有很多不同的傳統（　　）。','節日',['食物','國家'],
+    {qe:'Write: China has many different traditional ___.', wr:true, img:'節日', hint:{sent:'中國有很多不同的傳統（節日）。', img:'節日'}}),
+  IT.tk('農曆新年的時候，你會做甚麼？',{tag:'說話', tip:'例如：拜年、行花市、派利是、吃團年飯。'})
+];
+
+/* ───────────── 第 5 連堂　農曆新年、拜年（時人事） ───────────── */
+SENT3[5] = [
+  IT.th('say',{tag:'認識節日', q:'農曆新年', img:'農曆新年',
+    lines:['農曆新年是中國人最重要的節日。','大家會穿新衣服，說祝福的話。']}),
+  IT.th('strips',{tag:'時人地事', q:'甚麼時候？誰？做甚麼？',
+    rows:[{parts:[P('農曆新年的時候',3,'時間'),P('，',6,'逗號'),P('家人',2,'人物'),P('會一起',5,'一起'),P('拜年',1,'事情'),P('。',6,'句號')], img:'拜年'}],
+    note:'說一件事，要說清楚：甚麼時候（時間）、誰（人物）、做甚麼（事情）。'}),
+  IT.ch('「農曆新年的時候」是說甚麼？','時間',['人物','事情','地點'],{tag:'時人地事', qe:'Which part is this?'}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：拜年', words:['拜年']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','拜年',['掃墓','登高','賞月'],{tag:'粵拼', cue:'baai3 nin4', say:'拜年', po:1, pe:1}),
+  IT.so([['a','農曆新年會做','🧧'],['b','農曆新年不會做','🚫']],[S_('拜年','a','拜年'),S_('派利是','a',0,'🧧'),S_('行花市','a',0,'💐'),S_('舞獅','a',0,'🦁'),
+        S_('吃月餅','b','月餅'),S_('掃墓','b','掃墓'),S_('登高','b','登高'),S_('看賽龍舟','b','賽龍舟')],
+    {tag:'傳統特色', q:'分一分：農曆新年會做甚麼？', qe:'What do we do at Lunar New Year?', cnt:{1:8,2:6,3:4}}),
+  IT.od(['農曆新年','的時候','，','家人','會一起','拜年','。'],{tag:'句子', q:'排一排，組成課文句子', qe:'Make a sentence', img:'拜年'}),
+  IT.tk('人看句：看圖說一說「農曆新年，家人一起……」',{tag:'說話', tip:'例如：農曆新年，家人一起行花市／拜年／吃團年飯。', img:'農曆新年'})
+];
+QA3[5] = [
+  IT.ch('農曆新年的時候，家人會一起做甚麼？','拜年',['掃墓','登高','賞月'],
+    {qe:'What do families do at Lunar New Year?', img:'拜年', hint:{sent:'農曆新年的時候，家人會一起（拜年）。', img:'拜年'}}),
+  IT.tf('農曆新年的時候，家人會一起掃墓。',false,{qe:'At Lunar New Year, families sweep graves.', hint:{sent:'農曆新年的時候，家人會一起（拜年）。', img:'拜年'}}),
+  IT.ch('誰會一起拜年？','家人',['老師','同學','醫生'],{tag:'時人地事', qe:'Who pays New Year visits together?', img:'家人',
+    hint:{sent:'（家人）會一起拜年。', img:'家人'}}),
+  IT.mt([{img:'農曆新年',r:'農曆新年'},{img:'拜年',r:'拜年'}],{q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:2,2:2,3:2}}),
+  IT.fl('＿＿＿＿的時候，家人會一起＿＿。',[['農曆新年','中秋節','重陽節'],['拜年','賞月','登高']],
+    {qe:'Fill in the blanks', hint:{sent:'（農曆新年）的時候，家人會一起（拜年）。'}}),
+  IT.od(['家人','會一起','拜年','。'],{qe:'Put the words in order', img:'家人'}),
+  IT.ch('請寫出：農曆新年的時候，家人會一起（　　）。','拜年',['拜神','新年'],
+    {qe:'Write: At Lunar New Year, families ___ together.', wr:true, img:'拜年', hint:{sent:'家人會一起（拜年）。', img:'拜年'}}),
+  IT.tk('去拜年的時候，你會跟親友說甚麼祝福的話？',{tag:'說話', tip:'例如：恭喜發財、身體健康、新年快樂。'})
+];
+
+/* ───────────── 第 6 連堂　清明節、掃墓 ───────────── */
+SENT3[6] = [
+  IT.th('say',{tag:'認識節日', q:'清明節', img:'清明節',
+    lines:['清明節的時候，家人會去拜祭祖先。','這叫做「掃墓」，表示我們記住祖先。']}),
+  IT.th('strips',{tag:'時人地事', q:'甚麼時候？誰？做甚麼？',
+    rows:[{parts:[P('清明節的時候',3,'時間'),P('，',6,'逗號'),P('家人',2,'人物'),P('會一起',5,'一起'),P('掃墓',1,'事情'),P('。',6,'句號')], img:'掃墓'}]}),
+  IT.ch('「家人」是句子裏的甚麼？','人物',['時間','事情','地點'],{tag:'時人地事', qe:'Which part is this?'}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：清明節', words:['清明節']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','清明節',['重陽節','中秋節','端午節'],{tag:'粵拼', cue:'cing1 ming4 zit3', say:'清明節', po:1, pe:1}),
+  IT.so(BK_TPE,[S_('清明節的時候','a',0,'🕘'),S_('農曆新年的時候','a',0,'🕘'),S_('家人','b','家人'),S_('爸爸媽媽','b',0,'👨‍👩‍👧'),
+        S_('掃墓','c','掃墓'),S_('拜年','c','拜年')],
+    {tag:'時人地事', q:'分一分：時間、人物、事情', qe:'Time, person or event?', cnt:{1:6,2:6,3:3}}),
+  IT.od(['清明節','的時候','，','家人','會一起','掃墓','。'],{tag:'句子', q:'排一排，組成課文句子', qe:'Make a sentence', img:'掃墓'}),
+  IT.tk('掃墓的時候，要注意甚麼？',{tag:'說話', tip:'例如：尊重先人、保持安靜、小心火燭、注意安全。'})
+];
+QA3[6] = [
+  IT.ch('清明節的時候，家人會一起做甚麼？','掃墓',['拜年','登高','賞月'],
+    {qe:'What do families do at Ching Ming Festival?', img:'掃墓', hint:{sent:'清明節的時候，家人會一起（掃墓）。', img:'掃墓'}}),
+  IT.tf('清明節的時候，家人會一起掃墓。',true,{qe:'At Ching Ming Festival, families sweep graves.', img:'清明節'}),
+  IT.ch('「掃墓」是甚麼意思？','拜祭祖先',['打掃課室','去旅行','吃月餅'],{qe:'What does 掃墓 mean?', img:'掃墓', hint:{t:'掃墓是到祖先的墳前打掃和拜祭。'}}),
+  IT.mt([{img:'清明節',r:'清明節'},{img:'掃墓',r:'掃墓'}],{q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:2,2:2,3:2}}),
+  IT.fl('＿＿＿的時候，家人會一起掃墓。',[['清明節','中秋節','端午節']],{qe:'Fill in the blank', hint:{sent:'（清明節）的時候，家人會一起掃墓。'}}),
+  IT.od(['家人','會一起','掃墓','。'],{qe:'Put the words in order', img:'掃墓'}),
+  IT.ch('請寫出：清明節的時候，家人會一起（　　）。','掃墓',['掃地','拜年'],
+    {qe:'Write: At Ching Ming Festival, families ___ together.', wr:true, img:'掃墓', hint:{sent:'家人會一起（掃墓）。', img:'掃墓'}}),
+  IT.tk('你和家人會在甚麼節日掃墓？',{tag:'說話', tip:'清明節和重陽節，很多家庭都會掃墓。'})
+];
+
+/* ───────────── 第 7 連堂　端午節、賽、龍舟、吃、糉子 ───────────── */
+SENT3[7] = [
+  IT.th('say',{tag:'認識節日', q:'端午節', img:'端午節',
+    lines:['端午節的時候，人們會划龍舟比賽。','大家也會吃糉子。']}),
+  IT.th('strips',{tag:'時人地事', q:'甚麼時候？誰？做甚麼？',
+    rows:[{parts:[P('端午節的時候',3,'時間'),P('，',6,'逗號'),P('家人',2,'人物'),P('會一起看',5,'一起'),P('賽龍舟',1,'事情'),
+                  P('，',6,'逗號'),P('也會吃',5,'也會'),P('糉子',1,'事情'),P('。',6,'句號')], img:'賽龍舟'}],
+    note:'「也會」：再說多一件事情。'}),
+  IT.th('rule',{tag:'動詞', q:'動詞：吃', ico:'😋',
+    lines:['「吃」是一個動作，是動詞。','吃糉子、吃月餅、吃點心。'],
+    chips:[{t:'吃',img:'吃'},{t:'糉子',img:'糉子'},{t:'月餅',img:'月餅'}]}),
+  IT.mt([{l:'吃',r:'糉子'},{l:'看',r:'賽龍舟'},{l:'玩',r:'燈籠'}],{tag:'詞組', q:'配一配：動作和東西', qe:'Match the action with the thing'}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：端午節', words:['端午節']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','端午節',['中秋節','清明節','重陽節'],{tag:'粵拼', cue:'dyun1 ng5 zit3', say:'端午節', po:1, pe:1}),
+  IT.od(['家人','會一起看','賽龍舟','，','也會','吃','糉子','。'],{tag:'句子', q:'排一排，組成句子', qe:'Make a sentence', img:'糉子'}),
+  IT.tk('你吃過糉子嗎？糉子的味道怎樣？',{tag:'說話', tip:'可以用形容詞回答：美味、好吃。'})
+];
+QA3[7] = [
+  IT.ch('端午節的時候，家人會一起看甚麼？','賽龍舟',['賞月','玩燈籠','拜年'],
+    {qe:'What do families watch at the Dragon Boat Festival?', img:'賽龍舟', hint:{sent:'家人會一起看（賽龍舟）。', img:'賽龍舟'}}),
+  IT.ch('端午節的時候，我們會吃甚麼？','糉子',['月餅','餃子','粥'],
+    {qe:'What do we eat at the Dragon Boat Festival?', po:1, hint:{sent:'也會吃（糉子）。', img:'糉子'}}),
+  IT.tf('端午節的時候，家人會吃月餅。',false,{qe:'Families eat mooncakes at the Dragon Boat Festival.', hint:{t:'端午節吃糉子，中秋節才吃月餅。', img:'糉子'}}),
+  IT.mu('選出端午節會做的事。',[O_('看賽龍舟',1,'賽龍舟'),O_('吃糉子',1,'糉子'),O_('掃墓',0,'掃墓'),O_('玩燈籠',0,'燈籠'),O_('拜年',0,'拜年')],
+    {qe:'Choose what we do at the Dragon Boat Festival.', hint:{t:'端午節：看賽龍舟、吃糉子。'}}),
+  IT.mt([{img:'端午節',r:'端午節'},{img:'龍舟',r:'龍舟'},{img:'糉子',r:'糉子'},{img:'吃',r:'吃'}],
+    {q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:4,2:3,3:2}}),
+  IT.fl('端午節的時候，家人會一起看賽＿＿，也會吃＿＿。',[['龍舟','燈籠','月餅'],['糉子','月餅','點心']],
+    {qe:'Fill in the blanks', hint:{sent:'家人會一起看賽（龍舟），也會吃（糉子）。'}}),
+  IT.ch('請寫出：也會吃（　　）。','糉子',['餃子','月餅'],{qe:'Write: We also eat ___.', wr:true, img:'糉子', hint:{sent:'也會吃（糉子）。', img:'糉子'}}),
+  IT.tk('你看過賽龍舟嗎？在哪裏看？',{tag:'說話', tip:'香港有很多地方舉行龍舟比賽，例如：赤柱、大埔、沙田。'})
+];
+
+/* ───────────── 第 8 連堂　中秋節、玩、燈籠、月餅（賞月） ───────────── */
+SENT3[8] = [
+  IT.th('say',{tag:'認識節日', q:'中秋節', img:'中秋節',
+    lines:['中秋節的晚上，月亮又大又圓。','家人會一起賞月、玩燈籠、吃月餅。']}),
+  IT.th('strips',{tag:'時人地事', q:'甚麼時候？誰？做甚麼？',
+    rows:[{parts:[P('中秋節的時候',3,'時間'),P('，',6,'逗號'),P('家人',2,'人物'),P('會一起',5,'一起'),P('賞月',1,'事情'),P('和',5,'和'),
+                  P('玩燈籠',1,'事情'),P('，',6,'逗號'),P('也會吃',5,'也會'),P('月餅',1,'事情'),P('。',6,'句號')], img:'中秋節'}],
+    note:'「和」把兩件事情連起來：賞月和玩燈籠。'}),
+  IT.th('rule',{tag:'動詞', q:'動詞：玩', ico:'🏮',
+    lines:['「玩」是一個動作，是動詞。','玩燈籠、玩玩具。'],
+    chips:[{t:'玩',img:'玩'},{t:'燈籠',img:'燈籠'}]}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：中秋節', words:['中秋節']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','中秋節',['端午節','清明節','重陽節'],{tag:'粵拼', cue:'zung1 cau1 zit3', say:'中秋節', po:1, pe:1}),
+  IT.so([['a','中秋節','🥮'],['b','端午節','🐉']],[S_('月餅','a','月餅'),S_('燈籠','a','燈籠'),S_('賞月','a','賞月'),
+        S_('糉子','b','糉子'),S_('龍舟','b','龍舟'),S_('划龍舟','b',0,'🚣')],
+    {tag:'傳統特色', q:'分一分：中秋節，還是端午節？', qe:'Mid-Autumn or Dragon Boat Festival?', cnt:{1:6,2:6,3:4}}),
+  IT.od(['家人','會一起','賞月','和','玩燈籠','。'],{tag:'句子', q:'排一排，組成句子', qe:'Make a sentence', img:'燈籠'}),
+  IT.tk('人看句：看圖說一說「中秋節，小朋友……」',{tag:'說話', tip:'例如：中秋節，小朋友玩燈籠／吃月餅。', img:'燈籠'})
+];
+QA3[8] = [
+  IT.ch('中秋節的時候，家人會一起做甚麼？','賞月和玩燈籠',['看賽龍舟','掃墓','登高'],
+    {qe:'What do families do at Mid-Autumn Festival?', img:'中秋節', hint:{sent:'家人會一起（賞月和玩燈籠）。', img:'燈籠'}}),
+  IT.ch('中秋節的時候，我們會吃甚麼？','月餅',['糉子','粥','麵'],{qe:'What do we eat at Mid-Autumn Festival?', po:1, hint:{sent:'也會吃（月餅）。', img:'月餅'}}),
+  IT.tf('中秋節的時候，家人會一起玩燈籠。',true,{qe:'Families play with lanterns at Mid-Autumn Festival.', img:'燈籠'}),
+  IT.ch('聽一聽，選出「燈籠」。','燈籠',['月餅','糉子','龍舟'],{qe:'Listen and pick the word', po:1, pe:1, say:'燈籠'}),
+  IT.mt([{img:'月餅',r:'月餅'},{img:'燈籠',r:'燈籠'},{img:'玩',r:'玩'},{img:'中秋節',r:'中秋節'}],
+    {q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:4,2:3,3:2}}),
+  IT.fl('中秋節的時候，家人會一起賞月和玩＿＿，也會吃＿＿。',[['燈籠','龍舟','糉子'],['月餅','糉子','餃子']],
+    {qe:'Fill in the blanks', hint:{sent:'家人會一起賞月和玩（燈籠），也會吃（月餅）。'}}),
+  IT.ch('請寫出：也會吃（　　）。','月餅',['月亮','糉子'],{qe:'Write: We also eat ___.', wr:true, img:'月餅', hint:{sent:'也會吃（月餅）。', img:'月餅'}}),
+  IT.tk('中秋節晚上，你和家人會做甚麼？',{tag:'說話', tip:'例如：吃月餅、玩燈籠、賞月、吃水果。'})
+];
+
+/* ───────────── 第 9 連堂　重陽節、登高 ───────────── */
+SENT3[9] = [
+  IT.th('say',{tag:'認識節日', q:'重陽節', img:'重陽節',
+    lines:['重陽節的時候，很多人會去行山，這叫做「登高」。','有些家庭也會在重陽節掃墓。']}),
+  IT.th('strips',{tag:'時人地事', q:'甚麼時候？誰？做甚麼？',
+    rows:[{parts:[P('重陽節的時候',3,'時間'),P('，',6,'逗號'),P('家人',2,'人物'),P('會一起',5,'一起'),P('登高',1,'事情'),P('。',6,'句號')], img:'登高'}]}),
+  IT.th('jp',{tag:'粵拼', q:'粵拼識字：重陽節', words:['重陽節']}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','重陽節',['清明節','中秋節','端午節'],{tag:'粵拼', cue:'cung4 joeng4 zit3', say:'重陽節', po:1, pe:1}),
+  IT.mt([{img:'農曆新年',r:'拜年'},{img:'清明節',r:'掃墓'},{img:'端午節',r:'看賽龍舟'},{img:'中秋節',r:'玩燈籠'},{img:'重陽節',r:'登高'}],
+    {tag:'傳統特色', q:'配一配：節日和傳統特色（總結）', qe:'Match the festivals with their customs', cnt:{1:5,2:4,3:3}}),
+  IT.so(BK_TPE,[S_('重陽節的時候','a',0,'🕘'),S_('中秋節的時候','a',0,'🕘'),S_('家人','b','家人'),S_('小朋友','b',0,'🧒'),
+        S_('登高','c','登高'),S_('玩燈籠','c','燈籠')],
+    {tag:'時人地事', q:'分一分：時間、人物、事情', qe:'Time, person or event?', cnt:{1:6,2:6,3:3}}),
+  IT.od(['重陽節','的時候','，','家人','會一起','登高','。'],{tag:'句子', q:'排一排，組成課文句子', qe:'Make a sentence', img:'登高'}),
+  IT.tk('登高（行山）的時候，要注意甚麼？',{tag:'說話', tip:'例如：帶水、穿運動鞋、跟着大人、不要走近山邊。'})
+];
+QA3[9] = [
+  IT.ch('重陽節的時候，家人會一起做甚麼？','登高',['拜年','賞月','吃糉子'],
+    {qe:'What do families do at Chung Yeung Festival?', img:'登高', hint:{sent:'重陽節的時候，家人會一起（登高）。', img:'登高'}}),
+  IT.tf('重陽節的時候，家人會一起登高。',true,{qe:'Families climb up high at Chung Yeung Festival.', img:'重陽節'}),
+  IT.ch('「登高」是甚麼意思？','走到高的地方，例如行山',['坐飛機','吃月餅','看電視'],{qe:'What does 登高 mean?', img:'登高'}),
+  IT.mt([{img:'重陽節',r:'重陽節'},{img:'登高',r:'登高'}],{q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:2,2:2,3:2}}),
+  IT.fl('＿＿＿的時候，家人會一起登高。',[['重陽節','端午節','農曆新年']],{qe:'Fill in the blank', hint:{sent:'（重陽節）的時候，家人會一起登高。'}}),
+  IT.ch('哪一個節日，家人會一起登高？','重陽節',['中秋節','端午節','農曆新年'],{qe:'At which festival do families climb up high?', po:1}),
+  IT.ch('請寫出：重陽節的時候，家人會一起（　　）。','登高',['登山','高大'],
+    {qe:'Write: At Chung Yeung Festival, families ___ together.', wr:true, img:'登高', hint:{sent:'家人會一起（登高）。', img:'登高'}}),
+  IT.tk('你喜歡行山嗎？你去過哪一座山？',{tag:'說話', tip:'例如：獅子山、大帽山、太平山。'})
+];
+
+/* ───────────── 第 10 連堂　歷史悠久、外國人、自豪（因果複句、形容詞、國民身份） ───────────── */
+SENT3[10] = [
+  IT.th('say',{tag:'詞語', q:'歷史悠久', img:'歷史悠久',
+    lines:['「歷史悠久」是說：有很長很長的歷史。','中國有幾千年的歷史。']}),
+  IT.th('strips',{tag:'因果複句', q:'因果複句：因為……，所以……',
+    rows:[{parts:[P('因為',5,'原因'),P('中國的傳統歷史悠久',3,'原因'),P('，',4,'逗號'),P('所以',5,'結果'),
+                  P('外國人都喜歡到中國感受當地文化',1,'結果'),P('。',4,'句號')], img:'外國人'}],
+    note:'前面說原因（因為……），後面說結果（所以……）。'}),
+  IT.od(['因為','中國的傳統歷史悠久','，','所以','外國人都喜歡到中國','感受當地文化','。'],{tag:'因果複句', q:'排一排，組成因果複句', qe:'Make a cause-and-effect sentence', img:'歷史悠久'}),
+  IT.ch('「因為天氣很熱，所以我開冷氣機。」哪一部分是原因？','天氣很熱',['我開冷氣機','所以','冷氣機'],{tag:'因果複句', qe:'Which part is the cause?'}),
+  IT.th('rule',{tag:'形容詞', q:'形容詞：對自己的感覺', ico:'😊',
+    lines:['形容詞可以說出人對自己的感覺。','自豪：覺得很光榮。自信：相信自己做得到。自卑：覺得自己不夠好。'],
+    chips:[{t:'自豪',img:'自豪'},{t:'自信'},{t:'自卑'}]}),
+  IT.fl('我參加比賽，得到冠軍，我感到很＿＿。',[['自豪','自卑','美味']],{tag:'形容詞', qe:'Fill in the blank', img:'自豪'}),
+  IT.ch('我相信自己做得到，我很……','自信',['自卑','美味','傳統'],{tag:'形容詞', qe:'I believe I can do it. I am ...'}),
+  IT.th('say',{tag:'品德', q:'尊重不同國家的文化', img:'外國人',
+    lines:['外國人喜歡到中國感受當地文化。','我們也要尊重不同國家的文化。']}),
+  IT.tk('身為中國人，你感到怎樣？為甚麼？',{tag:'說話', tip:'引導學生說：「身為中國人，我感到很自豪，因為……」'})
+];
+QA3[10] = [
+  IT.ch('中國的傳統歷史怎樣？','悠久',['很短','很新','很少'],
+    {qe:'What is Chinese history like?', img:'歷史悠久', hint:{sent:'中國的傳統歷史（悠久）。', img:'歷史悠久'}}),
+  IT.ch('誰喜歡到中國感受當地文化？','外國人',['小狗','機械人','老虎'],
+    {qe:'Who likes to come to China to experience the culture?', img:'外國人', hint:{sent:'（外國人）都喜歡到中國感受當地文化。', img:'外國人'}}),
+  IT.tf('外國人都喜歡到中國感受當地文化。',true,{qe:'Foreigners like to come to China to experience the culture.', img:'外國人'}),
+  IT.ch('身為中國人，我感到怎樣？','很自豪',['很自卑','很害怕','很肚餓'],
+    {qe:'As a Chinese, how do I feel?', img:'自豪', hint:{sent:'身為中國人，我感到很（自豪）。', img:'自豪'}}),
+  IT.mt([{img:'歷史悠久',r:'歷史悠久'},{img:'外國人',r:'外國人'},{img:'文化',r:'文化'},{img:'自豪',r:'自豪'}],
+    {q:'配一配：圖片和詞語', qe:'Match the pictures with the words', cnt:{1:4,2:3,3:2}}),
+  IT.fl('因為中國的傳統歷史悠久，＿＿外國人都喜歡到中國感受當地文化。',[['所以','因為','但是']],
+    {tag:'因果複句', qe:'Fill in the blank', hint:{sent:'因為中國的傳統歷史悠久，（所以）外國人都喜歡到中國感受當地文化。'}}),
+  IT.od(['身為中國人','，','我','感到','很','自豪','。'],{qe:'Put the words in order', img:'自豪'}),
+  IT.ch('請寫出：身為中國人，我感到很（　　）。','自豪',['自己','自信'],
+    {qe:'Write: As a Chinese, I feel very ___.', wr:true, img:'自豪', hint:{sent:'身為中國人，我感到很（自豪）。', img:'自豪'}}),
+  IT.tk('如果有外國朋友來香港，你會介紹甚麼中國文化給他？',{tag:'說話', tip:'例如：點心、農曆新年、中秋節、賽龍舟。'})
+];
+
+/* ================================================================
+   單元三接駁：沿用單元二的課堂引擎，按單元切換資料
+   ================================================================ */
+const WS3 = {"1": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_1", "id": "3h1-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_1", "id": "3h1-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_1", "id": "3h1-3"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子1", "id": "3h1-4"}, {"t": "圍部：圈出部件", "d": "圍字部", "f": "尋找圍部件2", "id": "3h1-5"}, {"t": "圍部：寫出部首字", "d": "圍字部", "f": "寫出圍部件", "id": "3h1-6"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句1_中國_傳統_國家", "id": "3m1-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句1", "id": "3m1-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句1_中國-傳統-國家", "id": "3m1-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子1", "id": "3m1-4"}, {"v": {"copy": [{"t": "寫字「中國」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句1_寫字-中國-2", "id": "3m1-copy1"}], "grey": [{"t": "寫字「中國」", "d": "中組 › 寫字 › 灰階字詞", "f": "句1_寫字-中國", "id": "3m1-grey1"}], "big": [{"t": "寫字「中國」", "d": "中組 › 寫字 › 灰階字詞", "f": "句1_寫字-中國", "id": "3m1-grey1"}]}}, {"t": "圍部：圈出部件", "d": "圍字部", "f": "尋找圍部件3", "id": "3m1-6"}], "C": [{"t": "配字「中國」", "d": "初組 › 配字", "f": "配字_ 中國", "id": "3c1-1"}, {"t": "配字「國家」", "d": "初組 › 配字", "f": "配字_ 國家", "id": "3c1-2"}, {"t": "辨字「傳統」", "d": "初組 › 配字", "f": "辨字_傳統", "id": "3c1-3"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句1_中國_國家", "id": "3c1-4"}, {"t": "圍部：找一找", "d": "圍字部", "f": "尋找圍部首", "id": "3c1-5"}]}, "2": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_2", "id": "3h2-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_2", "id": "3h2-2"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句2a_中國人_飲食_文化_特色", "id": "3m2-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句2a", "id": "3m2-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句2a_中國人-飲食-文化-特色", "id": "3m2-3"}], "C": [{"t": "辨字「文化」", "d": "初組 › 配字", "f": "辨字_文化", "id": "3c2-1"}]}, "4": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_3", "id": "3h4-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_3", "id": "3h4-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_3", "id": "3h4-3"}, {"t": "填充（二）", "d": "高組 › 2.填充", "f": "認識中國-填充_3b", "id": "3h4-4"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子3", "id": "3h4-5"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句3_節日_農曆新年_端午節_中秋節_重陽節", "id": "3m4-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句3", "id": "3m4-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句3_節日-農曆新年-端午節-中秋節-重陽節", "id": "3m4-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子3", "id": "3m4-4"}], "C": [{"t": "配字「農曆新年」", "d": "初組 › 配字", "f": "配字_農曆新年", "id": "3c4-1"}, {"t": "配字「中秋節」", "d": "初組 › 配字", "f": "配字_中秋節", "id": "3c4-2"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句3_農曆新年_端午節_中秋節_重陽節", "id": "3c4-3"}]}, "5": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_4", "id": "3h5-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_4", "id": "3h5-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_4", "id": "3h5-3"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子4", "id": "3h5-4"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句4_農曆新年_拜年", "id": "3m5-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句4", "id": "3m5-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句4_農曆新年-拜年", "id": "3m5-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子4", "id": "3m5-4"}, {"v": {"copy": [{"t": "寫字「拜年」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句4_寫字-拜年-2", "id": "3m5-copy1"}], "grey": [{"t": "寫字「拜年」", "d": "中組 › 寫字 › 灰階字詞", "f": "句4_寫字-拜年(全灰)", "id": "3m5-grey1"}], "big": [{"t": "寫字「拜年」", "d": "中組 › 寫字 › 灰階字詞", "f": "句4_寫字-拜年(全灰)", "id": "3m5-grey1"}]}}], "C": [{"t": "辨字「農曆新年」", "d": "初組 › 配字", "f": "辨字_農曆新年", "id": "3c5-1"}, {"t": "辨字「拜年」", "d": "初組 › 配字", "f": "辨字_拜年", "id": "3c5-2"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句4 連線_農曆新年_拜年", "id": "3c5-3"}]}, "6": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_5", "id": "3h6-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_5a", "id": "3h6-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_5", "id": "3h6-3"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子5", "id": "3h6-4"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句5_清明節_掃墓", "id": "3m6-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句5", "id": "3m6-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句5_清明節-掃墓", "id": "3m6-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子5", "id": "3m6-4"}, {"v": {"copy": [{"t": "寫字「清明節」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句5_寫字-清明節-2", "id": "3m6-copy1"}], "grey": [{"t": "寫字「清明節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句5_寫字-清明節(灰)", "id": "3m6-grey1"}], "big": [{"t": "寫字「清明節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句5_寫字-清明節(灰)", "id": "3m6-grey1"}]}}], "C": [{"t": "辨字「清明節」", "d": "初組 › 配字", "f": "辨字_清明節", "id": "3c6-1"}, {"t": "辨字「掃墓」", "d": "初組 › 配字", "f": "辨字_掃墓", "id": "3c6-2"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句5 連線_清明節_掃墓", "id": "3c6-3"}]}, "7": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_6", "id": "3h7-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_6", "id": "3h7-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_6", "id": "3h7-3"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子6", "id": "3h7-4"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句6_端午節_賽龍舟_吃_糉子", "id": "3m7-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句6", "id": "3m7-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句6_端午節_賽龍舟_吃_糉子", "id": "3m7-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子6", "id": "3m7-4"}, {"v": {"copy": [{"t": "寫字「端午節」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句6_寫字-端午節-2", "id": "3m7-copy1"}], "grey": [{"t": "寫字「端午節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句6_寫字-端午節(灰)", "id": "3m7-grey1"}], "big": [{"t": "寫字「端午節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句6_寫字-端午節(灰)", "id": "3m7-grey1"}]}}], "C": [{"t": "辨字「端午節」", "d": "初組 › 配字", "f": "辨字_端午節", "id": "3c7-1"}, {"t": "辨字「賽」", "d": "初組 › 配字", "f": "辨字_賽", "id": "3c7-2"}, {"t": "辨字「龍舟」", "d": "初組 › 配字", "f": "辨字_龍舟", "id": "3c7-3"}, {"t": "辨字「吃」", "d": "初組 › 配字", "f": "辨字_ 吃", "id": "3c7-4"}, {"t": "辨字「糉子」", "d": "初組 › 配字", "f": "辨字_糉子", "id": "3c7-5"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句6_端午節_賽_龍舟_吃_糉子", "id": "3c7-6"}]}, "8": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_7", "id": "3h8-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_7", "id": "3h8-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_7_", "id": "3h8-3"}, {"t": "填充（二）", "d": "高組 › 2.填充", "f": "認識中國-填充_7", "id": "3h8-4"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子7", "id": "3h8-5"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句7_中秋節_玩燈籠_月餅", "id": "3m8-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句7", "id": "3m8-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句7_中秋節_玩燈籠_月餅", "id": "3m8-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子7", "id": "3m8-4"}, {"v": {"copy": [{"t": "寫字「中秋節」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句7_寫字-中秋節-2", "id": "3m8-copy1"}], "grey": [{"t": "寫字「中秋節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句7_寫字-中秋節(灰)", "id": "3m8-grey1"}], "big": [{"t": "寫字「中秋節」", "d": "中組 › 寫字 › 灰階字詞", "f": "句7_寫字-中秋節(灰)", "id": "3m8-grey1"}]}}], "C": [{"t": "辨字「中秋節」", "d": "初組 › 配字", "f": "辨字_中秋節", "id": "3c8-1"}, {"t": "辨字「玩」", "d": "初組 › 配字", "f": "辨字_ 玩", "id": "3c8-2"}, {"t": "辨字「燈籠」", "d": "初組 › 配字", "f": "辨字_燈籠", "id": "3c8-3"}, {"t": "辨字「月餅」", "d": "初組 › 配字", "f": "辨字_月餅", "id": "3c8-4"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句7_中秋節_玩_燈籠_月餅", "id": "3c8-5"}]}, "9": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_8", "id": "3h9-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_8", "id": "3h9-2"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_8", "id": "3h9-3"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子8", "id": "3h9-4"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句8_重陽節_登高", "id": "3m9-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句8", "id": "3m9-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句8_重陽節_登高", "id": "3m9-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子8", "id": "3m9-4"}, {"v": {"copy": [{"t": "寫字「登高」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句8_寫字-登高-2", "id": "3m9-copy1"}], "grey": [{"t": "寫字「登高」", "d": "中組 › 寫字 › 灰階字詞", "f": "句8_寫字-登高(灰)", "id": "3m9-grey1"}], "big": [{"t": "寫字「登高」", "d": "中組 › 寫字 › 灰階字詞", "f": "句8_寫字-登高(灰)", "id": "3m9-grey1"}]}}], "C": [{"t": "辨字「重陽節」", "d": "初組 › 配字", "f": "辨字_重陽節", "id": "3c9-1"}, {"t": "辨字「登高」", "d": "初組 › 配字", "f": "辨字_登高", "id": "3c9-2"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句8 連線_重陽節_登高", "id": "3c9-3"}]}, "10": {"H": [{"t": "閱讀句子", "d": "高組 › 1.閱讀句子", "f": "認識中國-閱讀句子_9-10", "id": "3h10-1"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_9", "id": "3h10-2"}, {"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_10", "id": "3h10-3"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_9", "id": "3h10-4"}, {"t": "填充（二）", "d": "高組 › 2.填充", "f": "認識中國-填充_10", "id": "3h10-5"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子9-10", "id": "3h10-6"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句9_傳統_歷史悠久_文化_自豪", "id": "3m10-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句9", "id": "3m10-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句9_傳統_歷史悠久_文化_自豪", "id": "3m10-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子9", "id": "3m10-4"}, {"v": {"copy": [{"t": "寫字「文化」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句9_寫字-文化-2", "id": "3m10-copy1"}], "grey": [{"t": "寫字「文化」", "d": "中組 › 寫字 › 灰階字詞", "f": "句9_寫字-文化(灰)", "id": "3m10-grey1"}], "big": [{"t": "寫字「文化」", "d": "中組 › 寫字 › 灰階字詞", "f": "句9_寫字-文化(灰)", "id": "3m10-grey1"}]}}], "C": [{"t": "辨字「傳統」", "d": "初組 › 配字", "f": "辨字_傳統", "id": "3c10-1"}, {"t": "辨字「文化」", "d": "初組 › 配字", "f": "辨字_文化", "id": "3c10-2"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句9 連線_傳統_文化", "id": "3c10-3"}]}, "3": {"H": [{"t": "閱讀理解", "d": "高組 › 3.閱讀理解", "f": "認識中國-閱讀理解_5", "id": "3h3-1"}, {"t": "填充", "d": "高組 › 2.填充", "f": "認識中國-填充_2", "id": "3h3-2"}, {"t": "抄寫句子", "d": "高組 › 4.寫字", "f": "抄寫句子2", "id": "3h3-3"}], "M": [{"t": "連線配對", "d": "中組 › 連線配對", "f": "句2b_粥_麵_點心_餃子_美味", "id": "3m3-1"}, {"t": "圈字詞", "d": "中組 › 圈字詞", "f": "圈字詞-句2b", "id": "3m3-2"}, {"t": "填字詞", "d": "中組 › 填充", "f": "填字詞-句2b_粥-麵-餃子-點心-美味", "id": "3m3-3"}, {"t": "聆聽圈出字詞", "d": "中組 › 聆聽圈字詞", "f": "聆聽圈出字詞-句子2", "id": "3m3-4"}, {"v": {"copy": [{"t": "寫字「美味」", "d": "中組 › 寫字 › 抄寫字詞", "f": "句2_寫字-美味-2", "id": "3m3-copy1"}], "grey": [{"t": "寫字「美味」", "d": "中組 › 寫字 › 灰階字詞", "f": "句2_寫字-美味", "id": "3m3-grey1"}], "big": [{"t": "寫字「美味」", "d": "中組 › 寫字 › 灰階字詞", "f": "句2_寫字-美味", "id": "3m3-grey1"}]}}], "C": [{"t": "配字「粥」", "d": "初組 › 配字", "f": "配字_ 粥", "id": "3c3-1"}, {"t": "配字「麵」", "d": "初組 › 配字", "f": "配字_ 麵", "id": "3c3-2"}, {"t": "配字「點心」", "d": "初組 › 配字", "f": "配字_點心", "id": "3c3-3"}, {"t": "配字「餃子」", "d": "初組 › 配字", "f": "配字_ 餃子", "id": "3c3-4"}, {"t": "連線配對", "d": "初組 › 連線配對", "f": "句2_粥_麵_點心_餃子", "id": "3c3-5"}]}, "end": {"C": [{"t": "寫字「中」", "d": "初組 › 寫字", "f": "B.寫字- 中", "id": "3cend-1"}, {"t": "寫字「口」", "d": "初組 › 寫字", "f": "B.寫字- 口", "id": "3cend-2"}, {"t": "寫字「日」", "d": "初組 › 寫字", "f": "寫字- 日", "id": "3cend-3"}, {"t": "寫字「田」", "d": "初組 › 寫字", "f": "寫字- 田", "id": "3cend-4"}, {"t": "評估卷", "d": "評估卷", "f": "評估卷-中初組", "id": "3cend-5"}], "M": [{"t": "評估卷", "d": "評估卷", "f": "評估卷-中高組", "id": "3mend-1"}], "H": [{"t": "評估卷", "d": "評估卷", "f": "評估卷-高組", "id": "3hend-1"}]}};          /* 單元三工作紙目錄（圖片在 ws3/） */
+const WSIMG3 = {"3h1-1": 1, "3h1-2": 1, "3h1-3": 1, "3h1-4": 1, "3h1-5": 1, "3h1-6": 1, "3m1-1": 1, "3m1-2": 1, "3m1-3": 1, "3m1-4": 1, "3m1-copy1": 1, "3m1-grey1": 1, "3m1-6": 1, "3c1-1": 1, "3c1-2": 1, "3c1-3": 1, "3c1-4": 1, "3c1-5": 1, "3h2-1": 1, "3h2-2": 1, "3m2-1": 1, "3m2-2": 1, "3m2-3": 1, "3c2-1": 1, "3h4-1": 1, "3h4-2": 1, "3h4-3": 1, "3h4-4": 1, "3h4-5": 1, "3m4-1": 1, "3m4-2": 1, "3m4-3": 1, "3m4-4": 1, "3c4-1": 1, "3c4-2": 1, "3c4-3": 1, "3h5-1": 1, "3h5-2": 1, "3h5-3": 1, "3h5-4": 1, "3m5-1": 1, "3m5-2": 1, "3m5-3": 1, "3m5-4": 1, "3m5-copy1": 1, "3m5-grey1": 1, "3c5-1": 1, "3c5-2": 1, "3c5-3": 1, "3h6-1": 1, "3h6-2": 1, "3h6-3": 1, "3h6-4": 1, "3m6-1": 1, "3m6-2": 1, "3m6-3": 1, "3m6-4": 1, "3m6-copy1": 1, "3m6-grey1": 1, "3c6-1": 1, "3c6-2": 1, "3c6-3": 1, "3h7-1": 1, "3h7-2": 1, "3h7-3": 1, "3h7-4": 1, "3m7-1": 1, "3m7-2": 1, "3m7-3": 1, "3m7-4": 1, "3m7-copy1": 1, "3m7-grey1": 1, "3c7-1": 1, "3c7-2": 1, "3c7-3": 1, "3c7-4": 1, "3c7-5": 1, "3c7-6": 1, "3h8-1": 1, "3h8-2": 1, "3h8-3": 1, "3h8-4": 1, "3h8-5": 1, "3m8-1": 1, "3m8-2": 1, "3m8-3": 1, "3m8-4": 1, "3m8-copy1": 1, "3m8-grey1": 1, "3c8-1": 1, "3c8-2": 1, "3c8-3": 1, "3c8-4": 1, "3c8-5": 1, "3h9-1": 1, "3h9-2": 1, "3h9-3": 1, "3h9-4": 1, "3m9-1": 1, "3m9-2": 1, "3m9-3": 1, "3m9-4": 1, "3m9-copy1": 1, "3m9-grey1": 1, "3c9-1": 1, "3c9-2": 1, "3c9-3": 1, "3h10-1": 1, "3h10-2": 1, "3h10-3": 1, "3h10-4": 1, "3h10-5": 1, "3h10-6": 1, "3m10-1": 1, "3m10-2": 1, "3m10-3": 1, "3m10-4": 1, "3m10-copy1": 1, "3m10-grey1": 1, "3c10-1": 1, "3c10-2": 1, "3c10-3": 1, "3h3-1": 1, "3h3-2": 1, "3h3-3": 1, "3m3-1": 1, "3m3-2": 1, "3m3-3": 1, "3m3-4": 1, "3m3-copy1": 1, "3m3-grey1": 1, "3c3-1": 1, "3c3-2": 1, "3c3-3": 1, "3c3-4": 1, "3c3-5": 1, "3cend-1": 1, "3cend-2": 1, "3cend-3": 1, "3cend-4": 1, "3cend-5": 1, "3mend-1": 1, "3hend-1": 1};
+const STEPS3 = [['hello','① 打招呼'],['notes','② 課堂筆記'],['text','③ 課文'],['vocab','④ 字詞'],
+                ['sent','⑤ 句子'],['round','⑥ 寫字＋選字'],['qa','⑦ 問答'],['review','⑧ 總結算'],['goals','⑨ 課堂總結']];
+const STEPS3WS = [['hello','① 打招呼'],['notes','② 課堂筆記'],['text','③ 課文'],['vocab','④ 字詞'],
+                ['sent','⑤ 句子'],['round','⑥ 寫字＋選字'],['qa','⑦ 問答'],['ws','⑧ 工作紙'],['review','⑨ 總結算'],['goals','⑩ 課堂總結']];
+function QUIZN(){ return isU3() ? QUIZ3 : QUIZ2; }
+function isU3(){ return curUnit()===3; }
+function VIDN(){ return isU3() ? VID3 : VID2; }
+function SARN(){ return isU3() ? SLIDE_AR3 : SLIDE_AR; }
+function u3Cards(){
+  return LESSONS3.map(l=>({k:l.no, g:NUMZH[l.no], text:l.title+'：'+l.sentence,
+    tags: l.mode==='quiz' ? [['ok','高、中、初三份'], ['', `${QUIZ3.H.length}／${QUIZ3.M.length}／${QUIZ3.C.length} 題`]]
+        : l.mode==='game' ? [['ok', (SENT3[l.no]||[]).length+' 個遊戲'], ['', '全單元複習']]
+        : [['ok', (SENT3[l.no]||[]).length+' 個句子活動'], ['', (QA3[l.no]||[]).length+' 題問答'], ['', l.keys.length+' 個詞語'],
+           ...(WS3[l.no] ? [['', '有工作紙']] : [])],
+    img: l.vocab[0] ? IMG[l.vocab[0].img] : IMG[l.page]}));
+}
+UNIT_CARDS[3] = u3Cards;
+
+isU2 = function(){ const u = curUnit(); return u===2 || u===3; };
+lessons = function(){ const u = curUnit(); return u===3 ? LESSONS3 : u===2 ? LESSONS2 : LESSONS; };
+const _explain3 = explain;
+explain = function(w){ return isU3() ? (EXPLAIN3[w] || ['💬', '', enOf(w)||'']) : _explain3(w); };
+const _qaSet3 = qaSet;
+qaSet = function(){ return isU3() ? (QA3[L().no] || []) : _qaSet3(); };
+const _hasQA3 = hasQA;
+hasQA = function(no, u){ return ((u||curUnit())===3) ? !!QA3[no] : _hasQA3(no, u); };
+const _itemsOf3 = itemsOf;
+itemsOf = function(set){
+  if(isU3() && set!=='z') return ((set==='x' ? SENT3 : QA3)[L().no]) || [];
+  return _itemsOf3(set);
+};
+const _imgOf3 = imgOf;
+imgOf = function(n){ if(n && isU3() && IMG['3:'+n]) return IMG['3:'+n]; return _imgOf3(n); };
+im2 = function(n){ return (isU3() && IMG['3:'+n]) || IMG['2:'+n] || ''; };
+const _hintFix3 = hintFix;
+hintFix = function(h){
+  if(!h || !isU3()) return _hintFix3(h);
+  const o = {...h};
+  if(o.img && IMG['3:'+o.img]) o.img = '3:'+o.img;
+  if(o.cards) o.cards = o.cards.map(c=> (c.img && IMG['3:'+c.img]) ? {...c, img:'3:'+c.img} : c);
+  return o;
+};
+const _pageHTML3 = pageHTML;
+pageHTML = function(l){
+  if(!isU3() || l.doc) return _pageHTML3(l);
+  return `<div class="pgs">${(l.pages||[]).map(p=>`<div class="pg"><img src="${IMG['3:'+p]||''}" alt="課文圖畫"></div>`).join('')}</div>`;
+};
+const _stepsU23 = stepsU2;
+stepsU2 = function(){
+  if(!isU3()) return _stepsU23();
+  const m = L().mode;
+  return m==='quiz' ? STEPS_QUIZ : m==='game' ? STEPS_GAME : (WS3[L().no] ? STEPS3WS : STEPS3);
+};
+const _wsImgSrc3 = wsImgSrc;
+wsImgSrc = function(id){ return WSIMG3[id] ? 'ws3/' + id + '.jpg' : _wsImgSrc3(id); };
+const _wsImgOk3 = wsImgOk;
+wsImgOk = function(id){ return !!WSIMG3[id] || _wsImgOk3(id); };
+const _wsCat3 = wsCat;
+wsCat = function(){ return isU3() ? WS3 : _wsCat3(); };
+const _tItems3 = tItems;
+tItems = function(set){
+  const h = _tItems3(set);
+  if(!isU3() || set!=='q' || WS3[L().no]) return h;
+  return h.replace(`onclick="tStep('ws')">問答完成 → 工作紙`, `onclick="tStep('review')">問答完成 → 總結算`);
+};
+const _uAct3 = uAct;
+uAct = function(u){
+  if(+u===3) return `<button class="btn lemon" onclick="openVideo(0,${VID3.length-1},'unit')">🎬 播放整篇課文影片</button>`;
+  return _uAct3(u);
+};
+
+/* ================================================================
+   ⭐ 單元三第二階段（v42）：生活語文（國慶活動、中國食品食譜）、語文遊戲、單元小測
+   工作紙目錄 WS3 見上面；圖片文件位置：[名稱, 左%, 上%, 闊%, 高%]
+   ================================================================ */
+Object.assign(DOCS, {
+  gq:{zh:'國慶活動', img:'3:gq', spots:{plane:['飛機表演',31,3,64,32], gate:['天安門',1,37,37,25], lan:['紅燈籠',78,50,22,14], team:['巡遊隊伍',0,62,48,28]}},
+  rc1:{zh:'皮蛋瘦肉粥食譜', img:'3:r1', spots:{title:['食譜名稱',2,1,20,6], mat:['材料',4,12,44,33], s1:['步驟 1',51,13,43,49],
+       s3:['步驟 3',4,62,29,34], s5:['步驟 5',35,62,29,34], tip:['不失敗秘訣',69,71,23,14]}},
+  rc2:{zh:'炒麵食譜', img:'3:r2', spots:{mat:['材料',0,3,31,20], sauce:['醬汁',0,23,31,22], s1:['步驟 1',33,3,29,51],
+       s3:['步驟 3',65,3,29,51], s5:['步驟 5',0,57,22,40], tip:['不失敗秘訣',26,64,18,20]}}
+});
+Object.assign(EXPLAIN3, {
+  '國慶':['🎉','十月一日，國家的生日。','National Day, the birthday of our country (1 October).'],
+  '國旗':['🚩','代表國家的旗，中國的國旗叫五星紅旗。','The national flag; China\'s is the Five-starred Red Flag.'],
+  '天安門廣場':['🏯','在北京，是中國很著名的地方。','A famous square in Beijing.'],
+  '食譜':['📖','教我們煮食物的說明，有材料和步驟。','Instructions for cooking, with ingredients and steps.'],
+  '皮蛋瘦肉粥':['🥣','用皮蛋和豬肉煲的粥。','Congee with preserved egg and pork.'],
+  '炒麵':['🍜','用鑊炒的麵。','Noodles stir-fried in a wok.']
+});
+(function(){
+  const J = {慶:'hing3',旗:'kei4',儀:'ji4',式:'sik1',舉:'geoi2',升:'sing1',譜:'pou2',皮:'pei4',蛋:'daan6',瘦:'sau3',肉:'juk6',
+    豬:'zyu1',脹:'zoeng3',醃:'jip3',夜:'je6',淨:'zing6',粗:'cou1',鹽:'jim4',備:'bei6',匙:'ci4',茶:'caa4',油:'jau4',毫:'hou4',
+    滾:'gwan2',煲:'bou1',慢:'maan6',粒:'nap1',拌:'bun6',勻:'wan4',秘:'bei3',訣:'kyut3',綿:'min4',鹼:'gaan2',銀:'ngan4',芽:'ngaa4',
+    韭:'gau2',洋:'joeng4',蔥:'cung1',芝:'zi1',麻:'maa4',醬:'zoeng3',汁:'zap1',抽:'cau1',蠔:'hou4',糖:'tong4',克:'hak1',杯:'bui1',
+    約:'joek3',隊:'deoi6',伍:'ng5',煙:'jin1',星:'sing1',紅:'hung4',泰:'taai3',英:'jing1',劃:'waak6',奏:'zau3',喝:'hot3',孩:'haai4',
+    怕:'paa3',肚:'tou5',餓:'ngo6',站:'zaam6',靜:'zing6',條:'tiu4',收:'sau1',元:'jyun4',粉:'fan2',擺:'baai2',盛:'sing6',
+    撈:'lou1',筷:'faai3',材:'coi4',失:'sat1',敗:'baai6',北:'bak1',京:'ging1',鑊:'wok6'};
+  for(const k in J) if(!JYUT[k]) JYUT[k] = J[k];
+  Object.assign(FIX2, {'皮蛋':['pei4','daan2'], '豬脹':['zyu1','zoeng3'], '茶匙':['caa4','ci4'], '湯匙':['tong1','ci4'],
+    '五星紅旗':['ng5','sing1','hung4','kei4']});
+  const ks = Object.keys(FIX2).sort((a,b)=>b.length-a.length);
+  FIX2RE = new RegExp('('+ks.join('|')+')');
+})();
+
+LESSONS3.push(
+ {no:11, title:'生活語文：國慶活動', sentence:'十月一日是國慶日，天安門廣場會舉行升國旗儀式，大家一起慶祝。',
+  pages:['gq'], doc:['gq'], keys:['國慶','國旗','天安門廣場'],
+  vocab:[V3('國慶','National Day'), V3('國旗','National flag'), V3('天安門廣場','Tiananmen Square')]},
+ {no:12, title:'生活語文：中國食品食譜', sentence:'看食譜，認識皮蛋瘦肉粥和炒麵的材料和步驟。',
+  pages:['r1','r2'], doc:['rc1','rc2'], keys:['食譜','皮蛋瘦肉粥','炒麵'],
+  vocab:[V3('食譜','Recipe','r1'), V3('皮蛋瘦肉粥','Congee with preserved egg and pork'), V3('炒麵','Fried noodles')]},
+ {no:13, mode:'game', title:'語文遊戲', sentence:'全單元語文知識大比拼', pages:['slide1'], keys:[], vocab:[],
+  goals:[{ico:'🎮', zh:'玩語文遊戲，溫習全單元的語文知識', en:'Play language games to review the unit'},
+         {ico:'🧩', zh:'名詞、動詞、形容詞、部首、句式、時地人事', en:'Nouns, verbs, adjectives, radicals and sentence patterns'}]},
+ {no:14, mode:'quiz', title:'單元小測', sentence:'按自己的程度完成小測', pages:['slide10'], keys:[], vocab:[],
+  goals:[{ico:'📝', zh:'完成單元三小測', en:'Finish the Unit 3 quiz'},
+         {ico:'⭐', zh:'第一次就答對，可以得到一粒星', en:'Get a star for each first-try answer'}]}
+);
+LESSONS3.forEach(l=>{ l.page = '3:'+l.pages[0]; });
+
+/* ───────────── 第 11 連堂　生活語文：國慶活動 ───────────── */
+SENT3[11] = [
+  IT.th('say',{tag:'認識國慶', q:'國慶日', img:'國慶',
+    lines:['十月一日是國慶日，是國家的生日。','大家會舉行升旗禮和不同的慶祝活動。']}),
+  IT.th('say',{tag:'認識國旗', q:'我們的國旗', img:'國旗',
+    lines:['我們國家的國旗叫「五星紅旗」。','國旗是紅色的，上面有五粒黃色的星。']}),
+  IT.th('doc',{tag:'看短片', q:'看一看：國慶活動的畫面', doc:'gq',
+    note:'老師先播放課本的國慶活動短片，再一起說出看到的事物：天安門、飛機表演、紅燈籠、巡遊隊伍。'}),
+  IT.sp('請按一按：「天安門」在哪裏？','gq','gate',{tag:'找一找', qe:'Tap Tiananmen.', near:'lan'}),
+  IT.sp('請按一按：飛機在哪裏？','gq','plane',{tag:'找一找', qe:'Tap the planes.', near:'gate'}),
+  IT.mu('國慶活動的畫面裏，你看到甚麼？',[O_('飛機',1,0,'✈️'),O_('紅燈籠',1,0,'🏮'),O_('天安門',1,'天安門廣場'),
+        O_('月餅',0,'月餅'),O_('龍舟',0,'龍舟')],{tag:'說出看到的事物', qe:'What can you see in the picture?',
+        hint:{img:'國慶', t:'畫面有：飛機表演、紅燈籠、天安門、巡遊隊伍。'}}),
+  IT.tf('升國旗的時候，我們要站好，保持安靜。',true,{tag:'品德', qe:'Stand still and keep quiet during the flag-raising.', img:'國旗'}),
+  IT.tk('看完短片，說一說：你看到甚麼？',{tag:'說話', tip:'鼓勵學生用「我看到……」說出看到的事物。', img:'國慶'})
+];
+QA3[11] = [
+  IT.ch('國慶日是哪一天？','十月一日',['一月一日','五月五日','八月十五日'],{qe:'When is National Day?', img:'國慶',
+    hint:{t:'十月一日是國慶日。'}}),
+  IT.ch('我們國家的國旗是甚麼顏色？','紅色',['藍色','綠色','白色'],{qe:'What colour is the national flag?', img:'國旗'}),
+  IT.ch('國旗上有多少粒星？','五粒',['三粒','一粒','十粒'],{qe:'How many stars are on the flag?', img:'國旗', hint:{img:'國旗', t:'五星紅旗：有五粒星。'}}),
+  IT.mt([{img:'國旗',r:'國旗'},{img:'天安門廣場',r:'天安門廣場'},{img:'國慶',r:'國慶'}],{q:'配一配：圖片和詞語', qe:'Match the pictures with the words'}),
+  IT.tf('國慶日是國家的生日。',true,{qe:'National Day is the birthday of our country.', img:'國慶'}),
+  IT.fl('十月一日是＿＿日。',[['國慶','中秋','端午']],{qe:'Fill in the blank', hint:{t:'十月一日是（國慶）日。'}}),
+  IT.ch('請寫出：大家一起看升（　　）。','國旗',['國家','旗子'],{qe:'Write: We watch the raising of the ___.', wr:true, img:'國旗'}),
+  IT.tk('國慶日的時候，你會做甚麼？',{tag:'說話', tip:'例如：看升旗禮、看電視上的慶祝活動、和家人一起慶祝。'})
+];
+
+/* ───────────── 第 12 連堂　生活語文：中國食品食譜（皮蛋瘦肉粥、炒麵） ───────────── */
+SENT3[12] = [
+  IT.th('say',{tag:'認識食譜', q:'甚麼是食譜？', img:'r1',
+    lines:['食譜教我們怎樣煮食物。','食譜有：材料、步驟、小秘訣。']}),
+  IT.th('doc',{tag:'皮蛋瘦肉粥', q:'皮蛋瘦肉粥食譜', doc:'rc1',
+    note:'材料：豬脹、皮蛋、米、粗鹽、鹽、油、水。步驟：洗淨豬脹 → 煲滾水，加入米和豬脹 → 慢火煲約半小時 → 加入皮蛋拌勻。'}),
+  IT.sp('請按一按：「材料」在哪裏？','rc1','mat',{tag:'找資料', qe:'Tap the ingredients.', near:'s1'}),
+  IT.ch('皮蛋瘦肉粥要用多少隻皮蛋？','2隻',['1隻','5隻','10隻'],{tag:'找資料', qe:'How many preserved eggs?', img:'皮蛋瘦肉粥',
+    hint:{img:'r1', t:'材料：皮蛋 2 隻。'}}),
+  IT.od(['洗淨豬脹','煲滾水','加入米和豬脹','慢火煲半小時','加入皮蛋拌勻'],{tag:'步驟', q:'排一排：煮皮蛋瘦肉粥的步驟', qe:'Put the steps in order', img:'皮蛋瘦肉粥'}),
+  IT.th('doc',{tag:'炒麵', q:'炒麵食譜', doc:'rc2',
+    note:'材料：鹼水麵、銀芽、韭黃、洋蔥、芝麻、蔥。醬汁：生抽、老抽、素蠔油、水、糖、麻油。'}),
+  IT.sp('請按一按：「醬汁」在哪裏？','rc2','sauce',{tag:'找資料', qe:'Tap the sauce.', near:'mat'}),
+  IT.so([['a','皮蛋瘦肉粥','🥣'],['b','炒麵','🍜']],[S_('米','a',0,'🍚'),S_('皮蛋','a',0,'🥚'),S_('豬脹','a',0,'🥩'),
+        S_('鹼水麵','b',0,'🍜'),S_('銀芽','b',0,'🌱'),S_('洋蔥','b',0,'🧅')],
+    {tag:'材料', q:'分一分：這是哪一個食譜的材料？', qe:'Which recipe uses it?', cnt:{1:6,2:6,3:4}}),
+  IT.ch('炒麵是用甚麼方式煮的？','炒',['煎','炸','燉'],{tag:'動詞', qe:'How are fried noodles cooked?', img:'炒麵'}),
+  IT.tk('你會煮甚麼食物？說一說要用甚麼材料。',{tag:'說話', tip:'例如：我會煮公仔麵，材料有麵、水和雞蛋。'})
+];
+QA3[12] = [
+  IT.ch('這是甚麼食物的食譜？','皮蛋瘦肉粥',['炒麵','餃子','點心'],{qe:'Which food is this recipe for?', img:'r1', po:1}),
+  IT.ch('皮蛋瘦肉粥要用多少克豬脹？','150克',['15克','50克','1500克'],{qe:'How much pork shank?', hint:{img:'r1', t:'材料：豬脹 150 克。'}}),
+  IT.ch('煲粥要用多少水？','1200毫升',['12毫升','120毫升','12000毫升'],{qe:'How much water?', hint:{img:'r1', t:'材料：水 1200 毫升。'}}),
+  IT.tf('煲粥的時候，要用慢火煲約半小時。',true,{qe:'Cook the congee on low heat for about half an hour.', img:'皮蛋瘦肉粥',
+    hint:{img:'r1', t:'步驟 3：煲滾水，加入米、豬脹煲滾，轉慢火煲約半小時。'}}),
+  IT.ch('炒麵要用多少個鹼水麵？','2個',['1個','4個','10個'],{qe:'How many portions of noodles?', img:'炒麵', hint:{img:'r2', t:'材料：鹼水麵 2 個。'}}),
+  IT.mu('選出炒麵醬汁的材料。',[O_('生抽',1,0,'🫙'),O_('老抽',1,0,'🫙'),O_('糖',1,0,'🍬'),O_('皮蛋',0,0,'🥚'),O_('米',0,0,'🍚')],
+    {qe:'Choose the sauce ingredients.', hint:{img:'r2', t:'醬汁：生抽、老抽、素蠔油、水、糖、麻油。'}}),
+  IT.sp('請按一按：「不失敗秘訣」在哪裏？','rc1','tip',{qe:'Tap the cooking tip.', near:'s5'}),
+  IT.fl('看食譜：先看＿＿，再按步驟一步一步做。',[['材料','電視','門口']],{qe:'Fill in the blank'}),
+  IT.tk('你最喜歡皮蛋瘦肉粥，還是炒麵？為甚麼？',{tag:'說話', tip:'可以用「我最喜歡……，因為……」回答。'})
+];
+
+/* ───────────── 第 13 連堂　語文遊戲（全單元複習） ───────────── */
+SENT3[13] = [
+  IT.so([['a','節日','🏮'],['b','食物','🍜']],[S_('農曆新年','a','農曆新年'),S_('中秋節','a','中秋節'),S_('重陽節','a','重陽節'),
+        S_('粥','b','粥'),S_('點心','b','點心'),S_('餃子','b','餃子')],{tag:'名詞', q:'名詞分一分：節日，還是食物？', cnt:{1:6,2:6,3:4}}),
+  IT.mt([{img:'煎',r:'煎'},{img:'炒',r:'炒'},{img:'炸',r:'炸'},{img:'燉',r:'燉'}],{tag:'動詞', q:'動詞：配一配煮食的方式', cnt:{1:4,2:3,3:2}}),
+  IT.so([['a','美味、好吃','😋'],['b','味道差','🤢']],[S_('熱辣辣的點心','a','點心'),S_('新鮮的餃子','a','餃子'),
+        S_('燒焦了的飯','b',0,'🍚'),S_('變壞了的牛奶','b',0,'🥛')],{tag:'形容詞', q:'形容詞：美味，還是味道差？', cnt:{1:4,2:4,3:2}}),
+  IT.ch('哪一個字有圍部「口」？','園',['人','大','月'],{tag:'部首'}),
+  IT.od(['弟弟','的','玩具'],{tag:'句式', q:'排一排：擁有名詞＋名詞', img:'玩'}),
+  IT.od(['中國','的','食物','很','美味','。'],{tag:'陳述句', q:'排一排：陳述句', img:'美味'}),
+  IT.ch('讀一讀拼音，選出正確的詞語。','中秋節',['端午節','清明節','重陽節'],{tag:'粵拼', cue:'zung1 cau1 zit3', say:'中秋節', po:1, pe:1}),
+  IT.mt([{img:'農曆新年',r:'拜年'},{img:'清明節',r:'掃墓'},{img:'端午節',r:'看賽龍舟'},{img:'中秋節',r:'玩燈籠'},{img:'重陽節',r:'登高'}],
+    {tag:'傳統特色', q:'配一配：節日和傳統特色', cnt:{1:5,2:4,3:3}}),
+  IT.so(BK_TPE,[S_('端午節的時候','a',0,'🕘'),S_('中秋節的時候','a',0,'🕘'),S_('家人','b','家人'),S_('小朋友','b',0,'🧒'),
+        S_('看賽龍舟','c','賽龍舟'),S_('吃月餅','c','月餅')],{tag:'時人地事', q:'分一分：時間、人物、事情', cnt:{1:6,2:6,3:3}}),
+  IT.fl('因為中國的傳統歷史悠久，＿＿外國人都喜歡到中國感受當地文化。',[['所以','因為','但是']],{tag:'因果複句'}),
+  IT.ch('我參加比賽，得到冠軍，我感到很……','自豪',['自卑','味道差','傳統'],{tag:'形容詞', img:'自豪'}),
+  IT.mu('選出所有中國傳統節日。',[O_('農曆新年',1,'農曆新年'),O_('清明節',1,'清明節'),O_('端午節',1,'端午節'),O_('重陽節',1,'重陽節'),
+        O_('聖誕節',0,0,'🎄'),O_('情人節',0,0,'💝')],{tag:'名詞'}),
+  IT.ch('我們國家的國旗叫甚麼？','五星紅旗',['米字旗','太陽旗','星條旗'],{tag:'國民身份', img:'國旗'}),
+  IT.tf('我們要尊重不同國家的文化。',true,{tag:'品德', img:'外國人'}),
+  IT.tk('說一說：你最喜歡哪一個中國傳統節日？會做甚麼？',{tag:'說話', tip:'可以用「我最喜歡……，因為……」，再說出節日的傳統特色。'})
+];
+
+/* ───────────── 第 14 連堂　單元小測（按老師評估卷改編） ───────────── */
+const QUIZ3 = {
+  H:[
+    IT.mt([{img:'節日',r:'節日'},{img:'農曆新年',r:'農曆新年'},{img:'端午節',r:'端午節'},{img:'中秋節',r:'中秋節'},{img:'重陽節',r:'重陽節'}],
+      {q:'配一配：圖片和詞語', qe:'Match the pictures with the words'}),
+    IT.ch('看圖，選出正確的詞語。','重陽節',['端午節','中秋節','清明節'],{img:'重陽節'}),
+    IT.ch('看圖，選出正確的詞語。','登高',['龍舟','糉子','拜年'],{img:'登高'}),
+    IT.ch('看圖，選出正確的詞語。','龍舟',['登高','燈籠','月餅'],{img:'龍舟'}),
+    IT.ch('看圖，選出正確的詞語。','糉子',['月餅','餃子','點心'],{img:'糉子'}),
+    IT.fl('＿＿＿＿的時候，家人會一起＿＿。',[['農曆新年','中秋節','重陽節'],['拜年','賞月','登高']],{qe:'Fill in the blanks'}),
+    IT.fl('中秋節的時候，家人會一起賞月和＿＿＿，也會＿＿＿。',[['玩燈籠','登高','拜年'],['吃月餅','吃糉子','掃墓']],{qe:'Fill in the blanks'}),
+    IT.ch('端午節的時候，家人會一起進行甚麼活動？','看賽龍舟，也會吃糉子',['賞月和玩燈籠','拜年','掃墓'],{img:'端午節'}),
+    IT.ch('清明節的時候，家人會一起進行甚麼活動？','掃墓',['登高','拜年','玩燈籠'],{img:'清明節'}),
+    IT.tf('重陽節的時候，家人會一起登高。',true,{img:'登高'}),
+    IT.od(['中國','的','食物','很','美味','。'],{q:'排一排，組成陳述句'}),
+    IT.fl('因為中國的傳統歷史悠久，＿＿外國人都喜歡到中國感受當地文化。',[['所以','因為','但是']]),
+    IT.ch('身為中國人，我感到很……','自豪',['自卑','害怕','肚餓'],{img:'自豪'}),
+    IT.ch('「國」字的部首是甚麼？','口（圍部）',['人','木','水'])
+  ],
+  M:[
+    IT.ch('看圖，選出正確的詞語。','節日',['節奏'],{img:'節日'}),
+    IT.ch('看圖，選出正確的詞語。','農曆新年',['農地重劃'],{img:'農曆新年'}),
+    IT.ch('看圖，選出正確的詞語。','端午節',['中午節'],{img:'端午節'}),
+    IT.ch('看圖，選出正確的詞語。','中秋節',['中國人'],{img:'中秋節'}),
+    IT.ch('看圖，選出正確的詞語。','重陽節',['太陽節'],{img:'重陽節'}),
+    IT.ch('看圖，選出正確的詞語。','賽',['粥'],{img:'賽'}),
+    IT.ch('看圖，選出正確的詞語。','龍舟',['掃墓'],{img:'龍舟'}),
+    IT.ch('看圖，選出正確的詞語。','吃',['喝'],{img:'吃'}),
+    IT.ch('看圖，選出正確的詞語。','糉子',['孩子'],{img:'糉子'}),
+    IT.mt([{img:'粥',r:'粥'},{img:'麵',r:'麵'},{img:'點心',r:'點心'},{img:'餃子',r:'餃子'},{img:'美味',r:'美味'}],
+      {q:'配一配：圖片和詞語', cnt:{1:5,2:4,3:3}}),
+    IT.mt([{img:'吃',r:'吃'},{img:'賽',r:'賽'},{img:'糉子',r:'糉子'},{img:'端午節',r:'端午節'},{img:'龍舟',r:'龍舟'}],
+      {q:'配一配：圖片和詞語', cnt:{1:5,2:4,3:3}}),
+    IT.mt([{img:'燈籠',r:'燈籠'},{img:'玩',r:'玩'},{img:'中秋節',r:'中秋節'},{img:'月餅',r:'月餅'}],{q:'配一配：圖片和詞語', cnt:{1:4,2:4,3:3}}),
+    IT.fl('中國的食物都很＿＿。',[['美味','寒冷','高大']]),
+    IT.fl('＿＿＿的時候，家人會一起登高。',[['重陽節','端午節','農曆新年']]),
+    IT.ch('聽一聽，選出「中國」。','中國',['中秋節','美味'],{po:1, pe:1, say:'中國'}),
+    IT.tf('端午節的時候，家人會吃糉子。',true,{img:'糉子'})
+  ],
+  C:[
+    IT.ch('將「中國」圈出來。','中國',['英國','泰國'],{img:'中國'}),
+    IT.ch('將「粥」圈出來。','粥',['麵','粉'],{img:'粥'}),
+    IT.ch('將「點心」圈出來。','點心',['點名','開心'],{img:'點心'}),
+    IT.ch('將「農曆新年」圈出來。','農曆新年',['新年快樂','農曆十五'],{img:'農曆新年'}),
+    IT.ch('將「中秋節」圈出來。','中秋節',['秋收節','中元節'],{img:'中秋節'}),
+    IT.mt([{img:'粥',r:'粥'},{img:'麵',r:'麵'},{img:'點心',r:'點心'}],{q:'配一配：圖片和詞語', cnt:{1:3,2:3,3:3}}),
+    IT.mt([{img:'燈籠',r:'燈籠'},{img:'月餅',r:'月餅'},{img:'龍舟',r:'龍舟'}],{q:'配一配：圖片和詞語', cnt:{1:3,2:3,3:3}}),
+    IT.ch('聽一聽，選出「月餅」。','月餅',['糉子'],{po:1, pe:1, say:'月餅'}),
+    IT.ch('聽一聽，選出「燈籠」。','燈籠',['龍舟'],{po:1, pe:1, say:'燈籠'}),
+    IT.ch('聽一聽，選出「餃子」。','餃子',['粥'],{po:1, pe:1, say:'餃子'})
+  ]
+};
 
 render();
 </script>
